@@ -3,7 +3,9 @@
 隱藏的訊息視窗跟 Tk 在同一個執行緒，Tk 的訊息迴圈會順便把系統匣的訊息派送過來。
 左鍵點兩下＝控制面板；右鍵＝選單；notify()＝右下角通知。檔案總管重開時會自動把圖示加回去。
 """
+import collections
 import ctypes
+import threading
 import tkinter as tk
 from ctypes import wintypes
 
@@ -85,6 +87,11 @@ class Tray:
         user32.RegisterClassW(ctypes.byref(wc))
         self.hwnd = user32.CreateWindowExW(0, "DeskPetTrayWindow", "DeskPetTray", 0, 0, 0, 0, 0, None, None, hinst, None)
         self.hicon = _hicon(img)
+        # 系統匣的訊息是在 Tk 處理事件的途中送進來的，這時候絕對不能呼叫 Tk（會弄壞 Python 的執行緒狀態而當掉）。
+        # 所以只把要做的事放進佇列、叫醒一條小執行緒，由它透過 tkinter 的跨執行緒機制交回主執行緒執行。
+        self._pending = collections.deque()
+        self._signal = threading.Event()
+        threading.Thread(target=self._relay, name="tray-relay", daemon=True).start()
         self._add()
 
     def _nid(self, flags):
@@ -102,17 +109,34 @@ class Tray:
         if msg == WM_TRAY:
             ev = lp & 0xFFFF
             if ev == 0x0203:                          # 左鍵點兩下
-                self.world.root.after(0, self.world.open_panel)
+                self._post(self.world.open_panel)
             elif ev == 0x0205:                        # 右鍵放開
-                self.world.root.after(0, self.popup)
+                self._post(self.popup)
             return 0
         if msg == 0x0312 and wp == 1:                 # WM_HOTKEY：Ctrl+Alt+P
-            self.world.root.after(0, self.world.toggle_hidden)
+            self._post(self.world.toggle_hidden)
             return 0
         if msg == self.taskbar_created:               # 檔案總管重開：把圖示加回去
             self._add()
             return 0
         return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+    def _post(self, fn):
+        """在視窗程序裡呼叫：只排隊、不碰 Tk。"""
+        self._pending.append(fn)
+        self._signal.set()
+
+    def _relay(self):
+        """平常睡著不佔 CPU；有事才醒來，從這條執行緒排程到主執行緒（tkinter 會安全地轉交）。"""
+        while True:
+            self._signal.wait()
+            self._signal.clear()
+            while self._pending:
+                fn = self._pending.popleft()
+                try:
+                    self.world.root.after(0, fn)
+                except (RuntimeError, tk.TclError):            # 程式正在結束
+                    return
 
     def popup(self):
         w = self.world
