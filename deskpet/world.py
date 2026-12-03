@@ -155,9 +155,8 @@ class World:
             return
         self.balconies.remove(b)
         for p in self.pets:
-            if p.balcony is b:                     # 裡面的角色掉下去
-                p.balcony = None
-                p.state, p.vx, p.vy, p.soft = "air", 0.0, 0.0, True
+            if p.balcony is b:                     # 裡面的角色跳下來，落地後恢復自由行動
+                p.leave_balcony(say=False)
         b.destroy()
         self.save_pets()
         self.wake_loop()

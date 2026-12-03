@@ -1,6 +1,6 @@
 """小陽台：可以放在螢幕任何地方的平台。
 
-- 拖曳陽台＝搬家（裡面的角色一起移動）；右鍵＝收起來。
+- 拖曳陽台＝搬家（裡面的角色一起移動）；拖左右兩端＝調整寬度；右鍵＝加寬／縮窄／取消。
 - 角色被放在陽台上就待在裡面：不會走路、跳躍、撿食物，也不會被撞出去，只會原地做動作；拖出來才會離開。
 - 位置會記在設定裡，下次開啟時還原。
 """
@@ -57,7 +57,7 @@ class Balcony:
         """x：中心；y：地板（角色腳底）的螢幕座標。"""
         self.world = world
         h = world.sprite_h
-        self.w = int(w or h * 2.4)
+        self.w = self.clamp_w(w or h * 2.4)
         self.img, self.floor_off = draw_balcony(self.w, int(h * .42))
         self.x, self.y = float(x), float(y)
         self.alive = True
@@ -67,6 +67,8 @@ class Balcony:
         self.lw = win32.LayeredWindow(self.win)
         self.lw.show(self.img, *self.pos())
         self.press = None
+        self.mode = "move"                             # move / left / right（拖哪一端調寬度）
+        self.win.bind("<Motion>", self.on_hover)
         self.win.bind("<ButtonPress-1>", self.on_press)
         self.win.bind("<B1-Motion>", self.on_motion)
         self.win.bind("<ButtonRelease-1>", self.on_release)
@@ -103,6 +105,49 @@ class Balcony:
                 best, gap = x, g
         return best
 
+    # ---------- 寬度
+    def clamp_w(self, w):
+        h = self.world.sprite_h
+        return int(max(h * 1.2, min(h * 8, w)))
+
+    def set_width(self, w, keep="center"):
+        """調整寬度；keep＝center/left/right 表示哪一邊不動。裡面的角色會被收進新的範圍。"""
+        w = self.clamp_w(w)
+        if w == self.w:
+            return
+        left, right = self.x - self.w / 2, self.x + self.w / 2
+        self.w = w
+        if keep == "left":
+            self.x = left + w / 2
+        elif keep == "right":
+            self.x = right - w / 2
+        work = self.world.monitor_work(self.world.monitor_index(self.x, self.y))
+        self.x = max(work[0] + w / 2, min(work[2] - w / 2, self.x))
+        self.img, self.floor_off = draw_balcony(self.w, int(self.world.sprite_h * .42))
+        self.lw.show(self.img, *self.pos())
+        a, b = self.inner()
+        for p in self.pets():
+            p.x = min(max(p.x, a), b)
+        self.world.wake_loop()
+
+    def edge_zone(self, x_root):
+        """滑鼠在陽台的哪一段：left / right（兩端 18px 內）或 move。"""
+        x0 = self.x - self.w / 2
+        rel = x_root - x0
+        if rel < 18:
+            return "left"
+        if rel > self.w - 18:
+            return "right"
+        return "move"
+
+    def on_hover(self, e):
+        if self.press is None:
+            z = self.edge_zone(e.x_root)
+            try:
+                self.win.configure(cursor="sb_h_double_arrow" if z != "move" else "fleur")
+            except tk.TclError:
+                pass
+
     # ---------- 搬動
     def move_to(self, x, y):
         work = self.world.monitor_work(self.world.monitor_index(x, y))
@@ -118,9 +163,18 @@ class Balcony:
 
     def on_press(self, e):
         self.press = (e.x_root - self.x, e.y_root - self.y)
+        self.mode = self.edge_zone(e.x_root)
 
     def on_motion(self, e):
-        if self.press:
+        if not self.press:
+            return
+        if self.mode == "left":                        # 拖左端：右端不動
+            right = self.x + self.w / 2
+            self.set_width(right - e.x_root, keep="right")
+        elif self.mode == "right":                     # 拖右端：左端不動
+            left = self.x - self.w / 2
+            self.set_width(e.x_root - left, keep="left")
+        else:
             self.move_to(e.x_root - self.press[0], e.y_root - self.press[1])
 
     def on_release(self, e):
@@ -134,7 +188,14 @@ class Balcony:
         f = self.world.focus
         if f is not None and f.balcony is not self:
             m.add_command(label=f"把{f.data.name}放進來", command=lambda: f.put_on_balcony(self))
-        m.add_command(label="收起這個陽台", command=lambda: self.world.remove_balcony(self))
+        step = self.world.sprite_h * .6
+        m.add_command(label="加寬", command=lambda: (self.set_width(self.w + step), self.world.save_pets()))
+        m.add_command(label="縮窄", command=lambda: (self.set_width(self.w - step), self.world.save_pets()))
+        m.add_command(label="（也可以直接拖陽台的左右兩端調整寬度）", state="disabled")
+        m.add_separator()
+        n = len(self.pets())
+        m.add_command(label="取消這個陽台" + (f"（{n} 隻會回到自由行動）" if n else ""),
+                      command=lambda: self.world.remove_balcony(self))
         try:
             m.tk_popup(e.x_root, e.y_root)
         finally:

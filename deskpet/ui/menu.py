@@ -92,6 +92,10 @@ class PetMenu:
                                  command=lambda i=i: w.move_to_monitor(pet, i))
             m.add_cascade(label="移到螢幕", menu=mons)
         bal = tk.Menu(m, tearoff=0)
+        if pet.balcony in w.balconies:
+            bal.add_command(label="離開陽台（自由行動）", command=pet.leave_balcony)
+            bal.add_command(label="取消這個陽台", command=lambda: w.remove_balcony(pet.balcony))
+            bal.add_separator()
         bal.add_command(label="新增一個小陽台", command=w.add_balcony)
         if w.balconies:
             bal.add_separator()

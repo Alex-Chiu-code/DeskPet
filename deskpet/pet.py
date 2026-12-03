@@ -563,13 +563,35 @@ class Pet:
         self.edge = None
         self.goal = None
         self.plat = self.plat_rect = None
-        self.x = b.free_spot()
+        self.balcony = None
+        self.x = b.free_spot()                              # 先找空位，再佔位（不然連放兩隻會疊在一起）
+        self.balcony = b
         self.y = b.y - self.h * .6
         self.vx = self.vy = 0.0
         self.soft = True
         self.thrown = False
         self.state = "air"
+        self.say(b.greet_line(), secs=2.5)
         self.world.set_focus(self)
+        self.world.wake_loop()
+
+    def leave_balcony(self, say=True):
+        """離開陽台：輕輕跳下去，落地後就能自由走動。"""
+        b = self.balcony
+        if b is None:
+            return
+        self.balcony = None
+        self.goal = None
+        self.state, self.vx, self.vy = "air", random.choice((-2.0, 2.0)), -6.0
+        if b in self.world.balconies:                       # 陽台還在：往比較近的那一端跳出去，不要又落回陽台
+            left, right = b.x - b.w / 2, b.x + b.w / 2
+            tx = left - self.h * .3 if self.x - left < right - self.x else right + self.h * .3
+            self.vx = max(-14.0, min(14.0, (tx - self.x) / (2 * 6 / GRAVITY)))
+        self.soft, self.thrown = True, False
+        self.next_think = time.perf_counter() + random.uniform(3, 6)
+        if say:
+            self.say(random.choice(["出去走走～", "下去囉！", "嘿咻！"]), secs=2)
+        self.world.save_pets()
         self.world.wake_loop()
 
     def enter_edge(self, side):
