@@ -467,6 +467,12 @@ class World:
             for p in self.pets:
                 p.on_loaded(key)
 
+    def needs_platforms(self):
+        """有角色站在視窗上、在空中、在走路，或畫面上有食物，才需要知道視窗在哪。"""
+        if self.items:
+            return True
+        return any(p.plat or p.state in ("air", "walk", "drag") for p in self.pets)
+
     def wake_loop(self):
         if self.loop_id is not None and not self.paused():
             self.root.after_cancel(self.loop_id)
@@ -483,7 +489,8 @@ class World:
         dt = min(4.0, (now - self.last) * LOGIC_HZ)
         self.last = now
         self.poll_cache()
-        self.platforms.refresh()
+        if self.needs_platforms():                   # 只在可能用到視窗平台時才列舉視窗
+            self.platforms.refresh()
         for p in list(self.pets):
             p.follow_plat()
             p.update(now, dt)
@@ -506,7 +513,8 @@ class World:
         moving = "drag" in states or "air" in states or any(it.moving() for it in self.items)
         if moving:
             delay = fast                             # 拖曳、丟擲、掉落：照設定的 FPS
-        elif "walk" in states or "edge" in states or self.cache.pending:
+        elif ("walk" in states or self.cache.pending
+              or any(p.state == "edge" and p.edge_moving for p in self.pets)):   # 貼邊停好後就不用 30Hz
             delay = 33
         else:                                        # 等到下一次換幀
             delay = 83
