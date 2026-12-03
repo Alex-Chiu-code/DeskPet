@@ -113,6 +113,24 @@ def single_instance(name="DeskPet.SingleInstance"):
     return ctypes.GetLastError() != 183                                # ERROR_ALREADY_EXISTS
 
 
+# ---------------------------------------------------------------- 計時器精度
+_hires = False
+
+
+def high_res_timer(on):
+    """丟擲、掉落時暫時把系統計時精度調到 1ms（不然 60/90 FPS 會被 15.6ms 的預設精度卡住、忽快忽慢）；
+    動作結束就恢復，平常不影響耗電。"""
+    global _hires
+    if on == _hires:
+        return
+    try:
+        winmm = ctypes.windll.winmm
+        (winmm.timeBeginPeriod if on else winmm.timeEndPeriod)(1)
+        _hires = on
+    except OSError:
+        pass
+
+
 # ---------------------------------------------------------------- 滑鼠、鍵盤、閒置
 def cursor_pos():
     p = wintypes.POINT()

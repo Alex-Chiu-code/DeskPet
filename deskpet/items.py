@@ -175,17 +175,20 @@ class Item:
                 return self.remove()
         if self.state != "air":
             return
-        self.acc += dt
-        while self.acc >= 1 and self.state == "air":
-            self.acc -= 1
-            self.vy += .8
-            self.x += self.vx
-            self.y += self.vy
+        steps = max(1, math.ceil(dt))
+        h = dt / steps
+        for _ in range(steps):
+            if self.state != "air":
+                break
+            prev_y = self.y
+            self.vy += .8 * h
+            self.x += self.vx * h
+            self.y += self.vy * h
             L, R = self.world.span()
             if not (L + 20 <= self.x <= R - 20):
                 self.x = max(L + 20, min(self.x, R - 20))
                 self.vx = -self.vx * .5
-            floor = self.world.floor_at(self.x, self.y - self.vy)
+            floor = self.world.floor_at(self.x, prev_y)
             if self.y >= floor:
                 self.y = floor
                 if self.vy > 6:

@@ -12,7 +12,7 @@ from PIL import Image
 from . import win32
 from .lines import CharData, festival_today, meal_period, period_now
 from .lines import DRAG_LONG, STUDY_POKE, time_line
-from .render import make_bubble, rotate_raw, theme_for
+from .render import bubble_image, rotate_raw, theme_for
 from .roles import Roles
 
 LOGIC_HZ = 30
@@ -147,7 +147,7 @@ class Pet:
         self.flip = flip
         walk = self.roles.map.get("walk") or []
         self.start = 0 if action_id == self.pack.idle_id or action_id in walk else clip.lead
-        self.t0 = time.perf_counter()
+        self.t0 = self.grid_time(clip.fps)
         self.sig = None
         self.stop_sound()
         act = self.pack.actions[action_id]
@@ -158,6 +158,12 @@ class Pet:
             except OSError:
                 self.player = None
         return True
+
+    @staticmethod
+    def grid_time(fps):
+        """動畫時鐘對齊共同的時間格：好幾隻同時在場時，主迴圈只要在同一個時間點醒來換幀。"""
+        now = time.perf_counter()
+        return math.floor(now * fps) / fps
 
     def on_loaded(self, key):
         if self.want and self.want[0] == key:
@@ -445,15 +451,18 @@ class Pet:
             self.y = min(self.y, floor)
 
     def update_air(self, dt):
+        """連續時間的物理：每一幀照實際經過的時間推進（每小步不超過 1/30 秒），
+        所以 60、90 FPS 時位置也是每一幀都更新，不會一格一格跳。"""
         self.plat = self.plat_rect = None
-        self.air_acc += dt
-        while self.air_acc >= 1:
-            self.air_acc -= 1
+        steps = max(1, math.ceil(dt))
+        h = dt / steps
+        for _ in range(steps):
             if self.state != "air":
                 return
-            self.vy += GRAVITY
-            self.x += self.vx
-            self.y += self.vy
+            prev_y = self.y
+            self.vy += GRAVITY * h
+            self.x += self.vx * h
+            self.y += self.vy * h
             L, R = self.world.span()
             m = self.margin()
             if self.x <= L + m or self.x >= R - m:
@@ -474,14 +483,14 @@ class Pet:
                         o.knocked(self.vx)
                         self.vx *= 0.3
             if abs(self.vx) > 10 or self.vy < -12:
-                self.theta += self.vx * 0.006
+                self.theta += self.vx * 0.006 * h
             else:
-                self.theta = ((self.theta + math.pi) % math.tau - math.pi) * 0.85
+                self.theta = ((self.theta + math.pi) % math.tau - math.pi) * 0.85 ** h
             ceil = self.world.monitor_work(self.world.monitor_index(self.x))[1] + self.h * .9
             if self.y < ceil and self.vy < 0:                # 撞到螢幕頂端：彈回來
                 self.y = ceil
                 self.vy = -self.vy * 0.3
-            floor = self.world.floor_at(self.x, self.y - self.vy)
+            floor = self.world.floor_at(self.x, prev_y)
             if self.y >= floor:
                 self.y = floor
                 if self.vy > 7:
@@ -846,7 +855,7 @@ class Pet:
             self.bubble_until = time.perf_counter() + (secs or min(7, 2.5 + len(text) * 0.15))
             kk = max(.9, min(1.4, self.h / 240))
             name = self.data.name if len(self.world.pets) > 1 else None
-            self.bubble_img = make_bubble(text, self.theme, kk, name=name)
+            self.bubble_img = bubble_image(text, self.theme, kk, name)
             self.sig = None
         else:
             self.blw.set_visible(False)
@@ -859,7 +868,7 @@ class Pet:
             idle = self.world.cache.get(self.idle_key())
             if idle is None:
                 return
-            self.clip, self.clip_act, self.loop, self.t0 = idle, self.pack.idle_id, True, now
+            self.clip, self.clip_act, self.loop, self.t0 = idle, self.pack.idle_id, True, self.grid_time(idle.fps)
             self.flip = False
             self.start = 0
         c = self.clip

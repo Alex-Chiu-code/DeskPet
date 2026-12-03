@@ -231,6 +231,21 @@ def make_bubble(text, theme, kk=1.0, name=None, maxw=240):
     return img
 
 
+_bubble_cache = {}
+
+
+def bubble_image(text, theme, kk, name):
+    """同一句話、同一個角色風格就重用畫好的泡泡（最多記 48 個）。"""
+    key = (text, tuple(sorted(theme.items())), round(kk, 2), name)
+    img = _bubble_cache.pop(key, None)
+    if img is None:
+        img = make_bubble(text, theme, kk, name=name)
+    _bubble_cache[key] = img
+    while len(_bubble_cache) > 48:
+        _bubble_cache.pop(next(iter(_bubble_cache)))
+    return img
+
+
 def rotate_raw(data, w, h, deg, px, py):
     """旋轉一幀（預乘 BGRA 也能直接轉）。(px, py) 是轉軸在原圖中的位置；
     回傳 (bytes, 新寬, 新高, 轉軸在新圖中的 x, y)。"""

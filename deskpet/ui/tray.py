@@ -106,6 +106,9 @@ class Tray:
             elif ev == 0x0205:                        # 右鍵放開
                 self.world.root.after(0, self.popup)
             return 0
+        if msg == 0x0312 and wp == 1:                 # WM_HOTKEY：Ctrl+Alt+P
+            self.world.root.after(0, self.world.toggle_hidden)
+            return 0
         if msg == self.taskbar_created:               # 檔案總管重開：把圖示加回去
             self._add()
             return 0
@@ -125,6 +128,15 @@ class Tray:
         finally:
             m.grab_release()
 
+    def register_hotkey(self):
+        """向系統註冊 Ctrl+Alt+P（MOD_ALT|MOD_CONTROL|MOD_NOREPEAT）；被別的程式佔用時回傳 False。"""
+        try:
+            user32.RegisterHotKey.argtypes = [wintypes.HWND, ctypes.c_int, wintypes.UINT, wintypes.UINT]
+            self.hotkey = bool(user32.RegisterHotKey(self.hwnd, 1, 0x0001 | 0x0002 | 0x4000, 0x50))
+        except OSError:
+            self.hotkey = False
+        return self.hotkey
+
     def notify(self, text, title="DeskPet"):
         nid = self._nid(NIF_INFO)
         nid.szInfo = text[:255]
@@ -133,6 +145,8 @@ class Tray:
         shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
 
     def stop(self):
+        if getattr(self, "hotkey", False):
+            user32.UnregisterHotKey(self.hwnd, 1)
         shell32.Shell_NotifyIconW(NIM_DELETE, ctypes.byref(self._nid(0)))
         if self.hicon:
             user32.DestroyIcon(self.hicon)

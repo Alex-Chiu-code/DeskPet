@@ -84,7 +84,6 @@ class World:
             self.root.after(300 + i * 700, lambda p=p: self._restore_pet(p))
         self.root.after(30, self.loop)
         self.root.after(2000, self.slow_poll)
-        self.root.after(120, self.fast_poll)
 
     # ------------------------------------------------------------ 螢幕與地面
     @property
@@ -489,24 +488,26 @@ class World:
             self.restack()
         self.love.flush()
         states = {p.state for p in self.pets}
-        if "drag" in states or any(it.state == "held" for it in self.items):
-            delay = 16
-        elif ("air" in states or "walk" in states or "edge" in states or self.cache.pending
-              or any(it.moving() for it in self.items)):
+        fast = max(10, int(1000 / self.settings.get("motion_fps", 60)))
+        moving = "drag" in states or "air" in states or any(it.moving() for it in self.items)
+        if moving:
+            delay = fast                             # 拖曳、丟擲、掉落：照設定的 FPS
+        elif "walk" in states or "edge" in states or self.cache.pending:
             delay = 33
         else:                                        # 等到下一次換幀
             delay = 83
             for p in self.pets:
                 if p.clip:
                     nxt = (int((now - p.t0) * p.clip.fps) + 1) / p.clip.fps + p.t0
-                    delay = min(delay, max(10, int((nxt - now) * 1000) + 2))
+                    delay = min(delay, max(10, int((nxt - now) * 1000) + 2))   # 時鐘都對齊，大家同一刻換幀
             if any(p.plat for p in self.pets):       # 站在視窗上：要跟得上視窗移動
                 delay = min(delay, 50)
+        win32.high_res_timer(moving)                 # 只有動作進行中才提高計時精度
         self.loop_id = self.root.after(delay, self.loop)
 
     # ------------------------------------------------------------ 輕量輪詢
     def fast_poll(self):
-        """熱鍵 Ctrl+Alt+P、系統匣指令。"""
+        """熱鍵 Ctrl+Alt+P 的備用做法：系統熱鍵註冊失敗時才用輪詢。"""
         down = win32.key_down(VK_CONTROL) and win32.key_down(VK_MENU) and win32.key_down(VK_P)
         if down and not self.hotkey_down:
             self.toggle_hidden()
@@ -569,6 +570,7 @@ class World:
         for b in self.balconies:
             b.set_hidden(hide)
         if hide:
+            win32.high_res_timer(False)
             for c in list(self.choices):
                 c.cancel()
             for p in self.pets:
@@ -712,6 +714,7 @@ class World:
 
     # ------------------------------------------------------------ 結束
     def quit(self):
+        win32.high_res_timer(False)
         self.eco.accrue()
         self.eco.save(force=True)
         self.love.flush(force=True)
@@ -736,4 +739,6 @@ class World:
     def run(self):
         from .ui.tray import start_tray
         self.tray = start_tray(self)
+        if not (self.tray and self.tray.register_hotkey()):   # 系統熱鍵：不用每 120ms 檢查鍵盤
+            self.root.after(120, self.fast_poll)
         self.root.mainloop()

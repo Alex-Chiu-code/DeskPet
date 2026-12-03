@@ -707,6 +707,9 @@ class Panel:
         check(9, "全螢幕（遊戲、影片）時躲起來，並停止所有動畫與音效", "hide_fullscreen")
         check(10, "　只躲遊戲那個螢幕上的（另一個螢幕照常）", "hide_only_that_monitor", False)
         combo(11, "動畫記憶體上限（MB）", "cache_mb", [128, 256, 512, 1024], cast=int)
+        combo(19, "拖曳、丟擲、掉落的流暢度（FPS）", "motion_fps", [30, 60, 90], cast=int)
+        ttk.Label(f, text="只在拖曳、丟擲、掉落那一兩秒用到；平常待機不受影響。", foreground="#8a7d70").grid(
+            row=20, column=0, columnspan=2, sticky="w")
         combo(12, "磁碟快取上限（MB）", "disk_cache_mb", [300, 600, 1200, 2400], cast=int)
         auto = tk.BooleanVar(value=w.autostart())
         self._vars.append(auto)
