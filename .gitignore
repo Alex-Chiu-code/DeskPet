@@ -1,0 +1,19 @@
+# 一鍵安裝產生的執行環境（不放進倉庫；角色素材 assets/ 要放進倉庫）
+/runtime/
+
+# 建置產物
+/build/
+/dist/
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# 編輯器、系統
+.vscode/
+.idea/
+Thumbs.db
+desktop.ini

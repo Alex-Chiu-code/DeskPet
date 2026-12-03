@@ -1,0 +1,4 @@
+pillow>=10.0,<12
+opencc-python-reimplemented>=0.1.7
+# 打包 exe 才需要：
+# pyinstaller

@@ -1,0 +1,38 @@
+cff-version: 1.2.0
+message: "如果你在作品中提到或使用 DeskPet，請依下列資訊引用；角色素材請另外向原作者署名（見 ATTRIBUTION.md）。"
+title: "DeskPet 桌寵"
+abstract: "非官方同人 Windows 桌寵：9 個 AI 娘角色、逐幀動畫、互動、掛機與小遊戲。"
+type: software
+version: "0.5.1"
+date-released: "2026-12-03"
+license: MIT
+authors:
+  - name: "DeskPet contributors"
+keywords:
+  - desktop pet
+  - windows
+  - 桌寵
+references:
+  - type: software
+    title: "aboutme-pets"
+    authors:
+      - name: "hunmer"
+    url: "https://github.com/hunmer/aboutme-pets"
+    license: CC-BY-NC-SA-4.0
+  - type: software
+    title: "CrossPet 跨 AI 桌寵"
+    authors:
+      - name: "lokicorvus and CrossPet contributors"
+    url: "https://github.com/lokicorvus/crosspet"
+    license: CC-BY-NC-SA-4.0
+  - type: software
+    title: "AIchanDesk"
+    authors:
+      - name: "jyunnnnnn"
+    url: "https://github.com/jyunnnnnn/AIchanDesk"
+    license: MIT
+  - type: software
+    title: "dsh-pet"
+    authors:
+      - name: "PC2005-cloud"
+    url: "https://github.com/PC2005-cloud/dsh-pet"

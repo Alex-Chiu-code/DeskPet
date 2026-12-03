@@ -1,0 +1,15 @@
+# 預設：文字檔正規化
+* text=auto
+
+# Windows 批次檔、PowerShell 一定要 CRLF，否則雙擊執行會出錯
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+*.isl text eol=crlf
+
+# 二進位檔
+*.ttf binary
+*.ico binary
+*.webp binary
+*.png binary
+*.m4a binary
