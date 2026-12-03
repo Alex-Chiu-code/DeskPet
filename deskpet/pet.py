@@ -460,7 +460,9 @@ class Pet:
                 side = "left" if self.x <= L + m else "right"
                 self.x = max(L + m, min(self.x, R - m))
                 if abs(self.vx) > 12 and self.thrown and not self.greet_pending:   # 你用力丟到螢幕邊：貼住
-                    self.y = self.world.ground_at(self.x, self.y)
+                    work = self.world.monitor_work(self.world.monitor_index(self.x, self.y))
+                    ground = self.world.ground_at(self.x, self.y)
+                    self.y = max(work[1] + self.h * .9, min(ground, self.y))   # 撞到哪裡就貼在哪裡
                     self.vx = self.vy = self.theta = self.impact = 0.0
                     self.soft = False
                     return self.enter_edge(side)
@@ -632,6 +634,12 @@ class Pet:
         self.state = "idle"
         self.edge = None
         self.x = L + self.h * .45 if self.x < (L + R) / 2 else R - self.h * .45
+        if self.world.floor_at(self.x, self.y) > self.y + 4:   # 貼在半空中：輕輕跳離牆面再落地
+            self.state, self.soft, self.thrown = "air", True, False
+            self.vx = 4.0 if self.face == "right" else -4.0
+            self.vy = -5.0
+            self.world.wake_loop()
+            return
         self.goto(self.x + (self.h if self.face == "right" else -self.h))
 
     def hug_target(self):
