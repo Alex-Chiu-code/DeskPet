@@ -1,8 +1,39 @@
 """右鍵選單（繁體）。常用的放這裡，其他在控制面板。"""
 import tkinter as tk
 
+import ctypes
+
 from ..config import SIZES
 from ..items import CLASSES, FOOD_TABLE
+
+
+_anchor = None
+
+
+def popup_menu(menu, x, y):
+    """彈出右鍵選單，點選單以外的地方會自動關掉。
+
+    Windows 的彈出選單只有在「前景程式」底下才會在點別處時關閉；桌寵的視窗不搶焦點，所以要先把前景
+    交給一個看不見的錨點視窗（剛被你點過，Windows 允許），選單關掉後，如果前景還停在錨點上，就還給原本的程式。"""
+    global _anchor
+    user32 = ctypes.windll.user32
+    root = menu.winfo_toplevel()
+    if _anchor is None or not _anchor.winfo_exists():
+        _anchor = tk.Toplevel(root)
+        _anchor.overrideredirect(True)
+        _anchor.geometry("1x1+-32000+-32000")
+        _anchor.attributes("-alpha", 0.0)
+        _anchor.update_idletasks()
+    hwnd = user32.GetParent(_anchor.winfo_id()) or _anchor.winfo_id()
+    prev = user32.GetForegroundWindow()
+    user32.SetForegroundWindow(hwnd)
+    try:
+        menu.tk_popup(int(x), int(y))
+    finally:
+        menu.grab_release()
+    user32.PostMessageW(hwnd, 0, 0, 0)                    # WM_NULL：讓選單正確收尾
+    if prev and prev != hwnd and user32.IsWindow(prev) and user32.GetForegroundWindow() == hwnd:
+        user32.SetForegroundWindow(prev)                  # 把前景還給你原本在用的程式
 
 
 class PetMenu:
@@ -116,10 +147,7 @@ class PetMenu:
         m.add_checkbutton(label="安靜模式", variable=qv, command=lambda: w.set_setting("quiet", qv.get()))
         m.add_command(label="全部藏起來（Ctrl+Alt+P）", command=w.toggle_hidden)
         m.add_command(label="結束", command=w.quit)
-        try:
-            m.tk_popup(int(x), int(y))
-        finally:
-            m.grab_release()
+        popup_menu(m, x, y)
 
     def food_menu(self, parent, fn, names):
         """依分類列出 names 裡的食物；某一類沒有就不列。"""

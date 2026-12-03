@@ -196,10 +196,8 @@ class Balcony:
         n = len(self.pets())
         m.add_command(label="取消這個陽台" + (f"（{n} 隻會回到自由行動）" if n else ""),
                       command=lambda: self.world.remove_balcony(self))
-        try:
-            m.tk_popup(e.x_root, e.y_root)
-        finally:
-            m.grab_release()
+        from .ui.menu import popup_menu
+        popup_menu(m, e.x_root, e.y_root)
 
     # ---------- 其他
     def set_hidden(self, on):

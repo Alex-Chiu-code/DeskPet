@@ -123,10 +123,8 @@ class Tray:
         m.add_command(label="把大家叫回主螢幕", command=w.gather)
         m.add_separator()
         m.add_command(label="結束", command=w.quit)
-        try:
-            m.tk_popup(x, y)
-        finally:
-            m.grab_release()
+        from .menu import popup_menu
+        popup_menu(m, x, y)
 
     def register_hotkey(self):
         """向系統註冊 Ctrl+Alt+P（MOD_ALT|MOD_CONTROL|MOD_NOREPEAT）；被別的程式佔用時回傳 False。"""
