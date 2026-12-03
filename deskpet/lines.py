@@ -89,6 +89,15 @@ def time_text(now=None):
     return f"{part} {h12} {tail}"
 
 
+def fill(text):
+    """把台詞裡的 {h}（例：凌晨 1）、{t}（例：凌晨 1 點半）換成現在時間。"""
+    if not text or "{" not in text:
+        return text
+    now = datetime.datetime.now()
+    t = time_text(now)
+    return text.replace("{t}", t).replace("{h}", t.rsplit(" ", 1)[0])
+
+
 def time_line():
     now = datetime.datetime.now()
     hf = now.hour + now.minute / 60
@@ -161,12 +170,12 @@ class CharData:
 
     def line(self, key):
         opts = self.lines.get(key) or GENERIC.get(key)
-        return random.choice(opts) if opts else None
+        return fill(random.choice(opts)) if opts else None
 
     def own(self, key):
         """角色自己有寫這個 key 的台詞才回傳（不用通用句）。"""
         opts = self.lines.get(key)
-        return random.choice(opts) if opts else None
+        return fill(random.choice(opts)) if opts else None
 
     def comment(self, action):
         """做某個動作時說什麼：先找名字對得上的，再找分類；一半機率用角色自己的、一半用通用句。"""
