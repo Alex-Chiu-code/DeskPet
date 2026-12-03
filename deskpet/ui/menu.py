@@ -91,6 +91,15 @@ class PetMenu:
                 mons.add_command(label=f"螢幕 {i + 1}" + ("（主）" if i == 0 else "") + ("　← 現在" if i == here else ""),
                                  command=lambda i=i: w.move_to_monitor(pet, i))
             m.add_cascade(label="移到螢幕", menu=mons)
+        bal = tk.Menu(m, tearoff=0)
+        bal.add_command(label="新增一個小陽台", command=w.add_balcony)
+        if w.balconies:
+            bal.add_separator()
+            for i, b in enumerate(w.balconies):
+                here_b = "（她在這裡）" if pet.balcony is b else ""
+                bal.add_command(label=f"把她放到陽台 {i + 1}{here_b}", command=lambda b=b: pet.put_on_balcony(b),
+                                state="disabled" if here_b else "normal")
+        m.add_cascade(label="小陽台", menu=bal)
         m.add_command(label="讓她回家", command=lambda: w.remove_pet(pet))
         m.add_separator()
 

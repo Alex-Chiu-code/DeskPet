@@ -63,6 +63,9 @@ class Pet:
         self.talking = False          # 正在跟別隻聊天
         self.rot_off = (0, 0)
         self.game = None              # 正在玩的小遊戲
+        self.balcony = None           # 待在哪個小陽台上
+        self.thrown = False           # 是不是被你丟出去的（只有這樣才會貼邊）
+        self.next_busy_line = 0.0
         self.start = 0                # 從第幾幀開始播（跳過開頭不動的部分）
         self.food_check = 0.0
         self.flip = False             # 左右翻面：畫的時候才翻，不另外存一份
@@ -205,7 +208,7 @@ class Pet:
 
     def goto(self, tx, then=None):
         """走到 tx（追食物、走出螢幕邊）：跑步那一段會一直循環，到了就做 then。"""
-        if self.state in ("drag", "air", "edge"):
+        if self.state in ("drag", "air", "edge") or self.balcony is not None or self.game is not None:
             return False
         if not self.roles.has("walk") or abs(tx - self.x) < 25:
             self.goal = None
@@ -221,7 +224,7 @@ class Pet:
         wid = self.roles.pick("walk")
         if not keep_goal:
             self.goal = None
-        if not wid:
+        if not wid or self.balcony is not None or self.game is not None:
             return
         L, R = self.world.span()
         if direction is None:
@@ -252,7 +255,19 @@ class Pet:
             self.act("greet", "happy", "click")
             self.say(self.data.line(key) or self.data.greeting)
 
+    def busy(self):
+        """玩遊戲中：不能拖、不能戳。回傳 True 表示這次操作要忽略。"""
+        if self.game is None:
+            return False
+        now = time.perf_counter()
+        if now > self.next_busy_line:
+            self.next_busy_line = now + 4
+            self.say(random.choice(["先玩完這局嘛～", "遊戲還沒結束喔！", "專心專心～"]), secs=2)
+        return True
+
     def poke(self):
+        if self.busy():
+            return
         self.touch()
         if self.state == "sleep":
             return self.wake()
@@ -275,9 +290,18 @@ class Pet:
         elif self.state == "edge":
             self.update_edge(dt)
         else:
+            b = self.balcony
+            if b is not None:
+                if b not in self.world.balconies:          # 陽台收起來了：掉下去
+                    self.balcony = None
+                else:
+                    a, c = b.inner()
+                    self.x = min(max(self.x, a), c)
+                    self.y = b.y
             floor = self.world.floor_at(self.x, self.y)
-            if floor > self.y + 2:                 # 腳下的視窗或螢幕不見了：掉下去
+            if floor > self.y + 2:                 # 腳下的視窗、陽台或螢幕不見了：掉下去
                 self.state, self.vx, self.vy = "air", 0.0, 0.0
+                self.balcony = None
             if self.state == "act" and self.clip_done(now):
                 then, self.then = self.then, None
                 self.idle()
@@ -340,6 +364,12 @@ class Pet:
         if now - self.last_touch > SLEEP_AFTER and random.random() < .35:
             return self.sleep()
         r = random.random()
+        if self.balcony is not None:                        # 在陽台上：只做原地的動作
+            if r < .55:
+                self.comment(self.act("idle_extra", "perform"), .35)
+            elif r < .75:
+                self.comment(self.act("perform", "idle_extra"), .5)
+            return
         if r < .12 and self.world.settings.get("climb", True) and self.try_climb():
             return
         if r < .40 and self.roles.has("walk"):
@@ -429,7 +459,7 @@ class Pet:
             if self.x <= L + m or self.x >= R - m:
                 side = "left" if self.x <= L + m else "right"
                 self.x = max(L + m, min(self.x, R - m))
-                if abs(self.vx) > 12 and not self.greet_pending:    # 用力丟到螢幕邊：貼住
+                if abs(self.vx) > 12 and self.thrown and not self.greet_pending:   # 你用力丟到螢幕邊：貼住
                     self.y = self.world.ground_at(self.x, self.y)
                     self.vx = self.vy = self.theta = self.impact = 0.0
                     self.soft = False
@@ -465,10 +495,24 @@ class Pet:
         self.impact = self.vx = self.vy = 0.0
         self.theta = 0.0
         self.state = "idle"
+        thrown, self.thrown = self.thrown, False
         self.update_plat()
+        b = self.world.balcony_at(self.x, self.y)
+        if b is not None:                                   # 落在陽台上：住進去
+            new = self.balcony is not b
+            self.balcony = b
+            self.plat = self.plat_rect = None
+            self.angry_after_land = False
+            self.idle()
+            if new:
+                self.say(b.greet_line(), secs=2.5)
+                self.world.save_pets()
+            self.greet_pending = False
+            return
+        self.balcony = None
         L, R = self.world.span()
         m = self.margin() + 30
-        if not self.greet_pending and self.plat is None and (self.x <= L + m or self.x >= R - m):
+        if thrown and not self.greet_pending and self.plat is None and (self.x <= L + m or self.x >= R - m):
             return self.enter_edge("left" if self.x <= L + m else "right")
         if self.angry_after_land:
             self.angry_after_land = False
@@ -511,6 +555,22 @@ class Pet:
             self.world.wake_loop()
         elif self.plat_rect is None:
             self.plat_rect = r
+
+    def put_on_balcony(self, b):
+        """直接把她放到陽台上（選單用）。"""
+        if self.game is not None:
+            self.game.end(quiet=True)
+        self.edge = None
+        self.goal = None
+        self.plat = self.plat_rect = None
+        self.x = b.free_spot()
+        self.y = b.y - self.h * .6
+        self.vx = self.vy = 0.0
+        self.soft = True
+        self.thrown = False
+        self.state = "air"
+        self.world.set_focus(self)
+        self.world.wake_loop()
 
     def enter_edge(self, side):
         self.plat = self.plat_rect = None
@@ -555,7 +615,7 @@ class Pet:
     def hug_target(self):
         for o in self.world.pets:
             if (o is not self and o.state in ("idle", "act", "walk") and abs(o.x - self.x) < self.h * .3
-                    and abs(o.y - self.y) < 6):
+                    and abs(o.y - self.y) < 6 and o.game is None):
                 return o
         return None
 
@@ -567,7 +627,7 @@ class Pet:
             self.world.love.add(p, 2, "hug" if p is self else None)
 
     def knocked(self, vx):
-        if self.state == "edge":
+        if self.state == "edge" or self.balcony is not None or self.game is not None:
             return
         self.state = "air"
         self.plat = None
@@ -601,8 +661,10 @@ class Pet:
         return speed * (b - a) / fps
 
     def seek_food(self, now):
-        """閒下來時：食物在走一次的範圍內就走過去撿（碰到就會吃掉）。"""
+        """閒下來時：食物在走一次的範圍內就走過去撿（碰到就會吃掉）。陽台上不會去撿。"""
         self.food_check = now + 1.0
+        if self.balcony is not None:
+            return False
         it = self.world.food_near(self, self.walk_reach() + self.h * .2)
         if it is None:
             return False
@@ -631,6 +693,9 @@ class Pet:
     # ------------------------------------------------------------ 滑鼠
     def on_press(self, e):
         self.world.set_focus(self)
+        if self.busy():                                     # 玩遊戲中：拎不起來
+            self.press = None
+            return
         self.press = (e.x_root, e.y_root)
         self.dragging = False
         self.grab = (e.x_root - self.x, e.y_root - self.y)
@@ -655,6 +720,7 @@ class Pet:
             self.next_state_line = 0.0
             self.edge = None
             self.plat = None
+            self.balcony = None
             self.goal = None
             self.state = "drag"
             self.stop_sound()
@@ -681,6 +747,7 @@ class Pet:
             self.vx = max(-45, min(45, (x1 - x0) / sec / LOGIC_HZ * THROW))
             self.vy = max(-38, min(40, (y1 - y0) / sec / LOGIC_HZ * THROW))
             self.state = "air"
+            self.thrown = True                              # 是你丟的：撞到螢幕邊會貼住
             self.soft = abs(self.vx) < 6 and abs(self.vy) < 6       # 輕輕放手：軟著陸、不會頭暈
             self.theta = math.radians(-self.drag_ang)
             self.drag_ang = 0.0
@@ -691,6 +758,8 @@ class Pet:
         self.click(e.x_root, e.y_root)
 
     def click(self, mx, my):
+        if self.busy():
+            return
         now = time.perf_counter()
         self.touch()
         if self.state == "sleep":
@@ -711,6 +780,8 @@ class Pet:
         self.world.love.add(self, 1, "pat")
 
     def on_double(self, e):
+        if self.busy():
+            return
         self.touch()
         if self.state == "edge":
             return self.leave_edge()
@@ -718,12 +789,16 @@ class Pet:
 
     def on_wheel(self, e):
         self.world.set_focus(self)
+        if self.busy():
+            return
         self.touch()
         if self.state in ("drag", "edge"):
             return
         if e.delta > 0:                                     # 往上滾：飛高高
             self.state = "air"
+            self.thrown = True
             self.plat = None
+            self.balcony = None
             self.vy = min(self.vy, 0) - 16
             if random.random() < .5:
                 self.say(self.data.line("fly"))

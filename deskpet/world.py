@@ -19,6 +19,7 @@ from .assets.pack import discover
 from .config import WALK_SPEED, Settings
 from .items import Item
 from .lines import load_dialogs, time_line
+from .balcony import Balcony
 from .economy import FEED_COST, Economy, fmt
 from .love import Love
 from .pet import LOGIC_HZ, Pet
@@ -46,6 +47,7 @@ class World:
         self.pets = []
         self.items = []
         self.choices = []                 # 桌面上的選項泡泡（小遊戲）
+        self.balconies = []               # 小陽台
         self._focus = None                # 最後一個你主動互動的角色
         self.platforms = Platforms(self)
         self.love = Love(self)
@@ -69,12 +71,17 @@ class World:
         self.study_until = 0.0
         self.tray = None
 
+        for bx, by, bw in self.settings.get("balconies", []):
+            try:
+                self.balconies.append(Balcony(self, bx, by, bw))
+            except (TypeError, ValueError):
+                pass
         saved = [p for p in self.settings["pets"] if p.get("pack") in self.packs][:MAX_PETS]
         if not saved:
             first = "claude" if "claude" in self.packs else next(iter(self.packs))
             saved = [{"pack": first, "monitor": 0}]
         for i, p in enumerate(saved):
-            self.root.after(300 + i * 700, lambda p=p: self.add_pet(p["pack"], p.get("monitor", 0)))
+            self.root.after(300 + i * 700, lambda p=p: self._restore_pet(p))
         self.root.after(30, self.loop)
         self.root.after(2000, self.slow_poll)
         self.root.after(120, self.fast_poll)
@@ -112,11 +119,65 @@ class World:
         return max(w[3] for w in cands)
 
     def floor_info(self, x, y=None):
-        """(地面高度, 站在哪個視窗上或 None)。視窗頂端也算地面。"""
+        """(地面高度, 站在哪個視窗上或 None)。視窗頂端、小陽台也算地面。"""
         ground = self.ground_at(x, y)
         if y is None:
             return ground, None
+        for b in self.balconies:
+            if b.holds_x(x) and y - 2 <= b.y < ground:
+                ground = b.y
         return self.platforms.floor(x, y, ground)
+
+    def balcony_at(self, x, y):
+        return next((b for b in self.balconies if b.holds_x(x) and abs(y - b.y) < 3), None)
+
+    # ------------------------------------------------------------ 小陽台
+    def add_balcony(self, x=None, y=None):
+        p = self.focus
+        mon = self.monitor_index(p.x, p.y) if p else 0
+        work = self.monitor_work(mon)
+        n = len(self.balconies)
+        if x is None:
+            x = (work[0] + work[2]) / 2 + (0, -1, 1)[n % 3] * self.sprite_h * 2.8   # 第一個在正中間
+        if y is None:
+            y = work[1] + (work[3] - work[1]) * .45 + (n // 3) * self.sprite_h * .6
+        b = Balcony(self, x, y)
+        b.move_to(x, y)
+        self.balconies.append(b)
+        self.restack()
+        self.save_pets()
+        if p is not None and p.balcony is None and p.state in ("idle", "act", "walk", "sleep", "edge"):
+            p.say("哇，有陽台！拖我進去看看～", secs=3)
+        return b
+
+    def remove_balcony(self, b):
+        if b not in self.balconies:
+            return
+        self.balconies.remove(b)
+        for p in self.pets:
+            if p.balcony is b:                     # 裡面的角色掉下去
+                p.balcony = None
+                p.state, p.vx, p.vy, p.soft = "air", 0.0, 0.0, True
+        b.destroy()
+        self.save_pets()
+        self.wake_loop()
+
+    def restack(self):
+        """疊放順序：陽台在最下面，食物、角色、泡泡在上面。"""
+        for b in self.balconies:
+            b.lw.topmost()
+        for it in self.items:
+            it.lw.topmost()
+        for p in self.pets:
+            p.lw.topmost()
+            p.blw.topmost()
+
+    def _restore_pet(self, d):
+        p = self.add_pet(d["pack"], d.get("monitor", 0))
+        i = d.get("balcony")
+        if p is not None and isinstance(i, int) and 0 <= i < len(self.balconies):
+            b = self.balconies[i]
+            p.x = b.free_spot()                     # 從陽台正上方掉下來，就會住進去
 
     def floor_at(self, x, y=None):
         return self.floor_info(x, y)[0]
@@ -138,7 +199,7 @@ class World:
         return None
 
     def own_hwnds(self):
-        out = set()
+        out = {b.lw.hwnd for b in self.balconies}
         for p in self.pets:
             out.add(p.lw.hwnd)
             out.add(p.blw.hwnd)
@@ -202,6 +263,9 @@ class World:
         self.add_pet(pack_id, mon, x=x)
 
     def move_to_monitor(self, p, i):
+        if p.game is not None:
+            p.game.end(quiet=True)
+        p.balcony = None
         w = self.monitor_work(i)
         p.x = random.uniform(w[0] + 150, w[2] - 150)
         p.y = w[1] + 40
@@ -211,7 +275,14 @@ class World:
         self.wake_loop()
 
     def save_pets(self):
-        self.settings["pets"] = [{"pack": p.pack.id, "monitor": self.monitor_index(p.x, p.y)} for p in self.pets]
+        pets = []
+        for p in self.pets:
+            d = {"pack": p.pack.id, "monitor": self.monitor_index(p.x, p.y)}
+            if p.balcony in self.balconies:
+                d["balcony"] = self.balconies.index(p.balcony)
+            pets.append(d)
+        self.settings["pets"] = pets
+        self.settings["balconies"] = [[round(b.x), round(b.y), b.w] for b in self.balconies]
         self.settings.save()
 
     def set_size(self, name):
@@ -416,11 +487,7 @@ class World:
             self.try_chat()
         if now >= self.next_top:                     # 偶爾重新置頂（工作列可能蓋過來）
             self.next_top = now + 5
-            for p in self.pets:
-                p.lw.topmost()
-                p.blw.topmost()
-            for it in self.items:
-                it.lw.topmost()
+            self.restack()
         self.love.flush()
         states = {p.state for p in self.pets}
         if "drag" in states or any(it.state == "held" for it in self.items):
@@ -500,6 +567,8 @@ class World:
             p.set_hidden(hide)
         for it in self.items:
             it.set_hidden(hide)
+        for b in self.balconies:
+            b.set_hidden(hide)
         if hide:
             for c in list(self.choices):
                 c.cancel()
@@ -654,6 +723,8 @@ class World:
             it.remove()
         for c in list(self.choices):
             c.close()
+        for b in list(self.balconies):
+            b.destroy()
         if self.panel is not None and self.panel.alive:
             self.panel.close()
         if self.tray:

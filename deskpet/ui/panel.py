@@ -161,6 +161,7 @@ class Panel:
         bar = ttk.Frame(f)
         bar.pack(fill="x", pady=(8, 0))
         ttk.Button(bar, text="把大家叫回主螢幕", command=self.world.gather).pack(side="left")
+        ttk.Button(bar, text="新增小陽台", command=self.world.add_balcony).pack(side="left", padx=(6, 0))
         self.study_btn = ttk.Button(bar, text="陪我讀書 25 分鐘", command=self.toggle_study)
         self.study_btn.pack(side="left", padx=6)
         ttk.Label(bar, text="　丟食物：").pack(side="left")
