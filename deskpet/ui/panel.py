@@ -708,6 +708,10 @@ class Panel:
         check(10, "　只躲遊戲那個螢幕上的（另一個螢幕照常）", "hide_only_that_monitor", False)
         combo(11, "動畫記憶體上限（MB）", "cache_mb", [128, 256, 512, 1024], cast=int)
         combo(19, "拖曳、丟擲、掉落的流暢度（FPS）", "motion_fps", [30, 60, 90], cast=int)
+        combo(21, "小陽台數量上限", "max_balconies", [1, 2, 3, 5, 8, 10], cast=int)
+        combo(22, "畫面上的食物數量上限", "max_items", [5, 10, 20, 30, 50], cast=int)
+        ttk.Label(f, text="調低上限不會刪掉已經有的，只是不能再新增（食物放一陣子會自己消失）。", foreground="#8a7d70").grid(
+            row=23, column=0, columnspan=2, sticky="w")
         ttk.Label(f, text="只在拖曳、丟擲、掉落那一兩秒用到；平常待機不受影響。", foreground="#8a7d70").grid(
             row=20, column=0, columnspan=2, sticky="w")
         combo(12, "磁碟快取上限（MB）", "disk_cache_mb", [300, 600, 1200, 2400], cast=int)

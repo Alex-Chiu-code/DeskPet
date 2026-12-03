@@ -36,6 +36,8 @@ DEFAULTS = {
     "disk_cache_mb": 300,           # 處理好的動畫存在磁碟的上限
     "chat": True,                   # 角色之間聊天
     "motion_fps": 60,               # 拖曳、丟擲、掉落時的畫面更新率（30 / 60 / 90）
+    "max_balconies": 3,             # 小陽台最多幾個
+    "max_items": 10,                # 畫面上的食物最多幾個
 }
 
 

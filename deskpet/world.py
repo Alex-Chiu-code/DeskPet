@@ -131,7 +131,16 @@ class World:
         return next((b for b in self.balconies if b.holds_x(x) and abs(y - b.y) < 3), None)
 
     # ------------------------------------------------------------ 小陽台
+    def limit_say(self, what, n, cap):
+        p = self.focus
+        if p is not None:
+            p.say(f"{what}已經有 {n} 個了（上限 {cap}）\n可以在「設定」調整上限", secs=3.5)
+
     def add_balcony(self, x=None, y=None):
+        cap = int(self.settings.get("max_balconies", 3))
+        if len(self.balconies) >= cap:              # 到上限了：不新增
+            self.limit_say("小陽台", len(self.balconies), cap)
+            return None
         p = self.focus
         mon = self.monitor_index(p.x, p.y) if p else 0
         work = self.monitor_work(mon)
@@ -323,6 +332,11 @@ class World:
     # ------------------------------------------------------------ 食物
     def drop_food(self, name, x=None, y=None):
         if self.paused():
+            return False
+        cap = int(self.settings.get("max_items", 10))
+        alive = [it for it in self.items if it.alive]
+        if len(alive) >= cap:                       # 到上限了：不丟、也不扣 token
+            self.limit_say("畫面上的食物", len(alive), cap)
             return False
         if not self.eco.pay(FEED_COST, "spent_food"):
             p = self.focus

@@ -127,7 +127,9 @@ class PetMenu:
             bal.add_command(label="離開陽台（自由行動）", command=pet.leave_balcony)
             bal.add_command(label="取消這個陽台", command=lambda: w.remove_balcony(pet.balcony))
             bal.add_separator()
-        bal.add_command(label="新增一個小陽台", command=w.add_balcony)
+        cap = int(s.get("max_balconies", 3))
+        bal.add_command(label=f"新增一個小陽台（{len(w.balconies)}/{cap}）", command=w.add_balcony,
+                        state="normal" if len(w.balconies) < cap else "disabled")
         if w.balconies:
             bal.add_separator()
             for i, b in enumerate(w.balconies):
