@@ -47,6 +47,8 @@ class World:
         self.pets = []
         self.items = []
         self.choices = []                 # 桌面上的選項泡泡（小遊戲）
+        self.tickers = []                 # 每格要更新的東西（賽跑）
+        self.chips = []                   # 浮在桌面上的遊戲選項、揭曉圖示（永遠疊在最上面）
         self.balconies = []               # 小陽台
         self._focus = None                # 最後一個你主動互動的角色
         self.platforms = Platforms(self)
@@ -175,9 +177,12 @@ class World:
             b.lw.topmost()
         for it in self.items:
             it.lw.topmost()
-        for p in self.pets:
+        for p in sorted(self.pets, key=lambda p: p.y):      # 腳比較低（比較靠前）的疊在上面
             p.lw.topmost()
+        for p in self.pets:
             p.blw.topmost()
+        for ch in self.chips:
+            ch.lw.topmost()
 
     def _restore_pet(self, d):
         p = self.add_pet(d["pack"], d.get("monitor", 0))
@@ -205,6 +210,15 @@ class World:
                 return p
         return None
 
+    def right_click(self, p, x, y):
+        """右鍵：疊在一起時只開最上面那一隻的選單；選單剛關掉時排隊進來的右鍵（點別隻關選單）不再開新的。"""
+        if time.perf_counter() - self.menu.closed_at < .35:
+            return
+        top = next((q for q in sorted(self.pets, key=lambda q: q.y, reverse=True) if q.hit(x, y)), p)
+        self.set_focus(top)
+        self.menu.popup(top, x, y)
+        self.restack()                               # 選單關掉後：遊戲選項、泡泡回到最上層
+
     def own_hwnds(self):
         out = {b.lw.hwnd for b in self.balconies}
         for p in self.pets:
@@ -215,13 +229,14 @@ class World:
         return out
 
     # ------------------------------------------------------------ 角色
-    def add_pet(self, pack_id, monitor=0, x=None):
+    def add_pet(self, pack_id, monitor=0, x=None, guest=False):
         if len(self.pets) >= MAX_PETS or pack_id not in self.packs:
             return None
         existing = self.find(pack_id)
         if existing:
             return existing
         p = Pet(self, self.packs[pack_id], x=x, monitor=monitor)
+        p.guest = guest
         self.pets.append(p)
         if self.paused():
             p.set_hidden(True)
@@ -284,6 +299,8 @@ class World:
     def save_pets(self):
         pets = []
         for p in self.pets:
+            if p.guest:
+                continue
             d = {"pack": p.pack.id, "monitor": self.monitor_index(p.x, p.y)}
             if p.balcony in self.balconies:
                 d["balcony"] = self.balconies.index(p.balcony)
@@ -491,6 +508,8 @@ class World:
         self.poll_cache()
         if self.needs_platforms():                   # 只在可能用到視窗平台時才列舉視窗
             self.platforms.refresh()
+        for t in list(self.tickers):
+            t.tick(now)
         for p in list(self.pets):
             p.follow_plat()
             p.update(now, dt)
@@ -510,7 +529,7 @@ class World:
         self.love.flush()
         states = {p.state for p in self.pets}
         fast = max(10, int(1000 / self.settings.get("motion_fps", 60)))
-        moving = "drag" in states or "air" in states or any(it.moving() for it in self.items)
+        moving = "drag" in states or "air" in states or "race" in states or any(it.moving() for it in self.items)
         if moving:
             delay = fast                             # 拖曳、丟擲、掉落：照設定的 FPS
         elif ("walk" in states or self.cache.pending
@@ -523,6 +542,8 @@ class World:
                     nxt = (int((now - p.t0) * p.clip.fps) + 1) / p.clip.fps + p.t0
                     delay = min(delay, max(10, int((nxt - now) * 1000) + 2))   # 時鐘都對齊，大家同一刻換幀
             if any(p.plat for p in self.pets):       # 站在視窗上：要跟得上視窗移動
+                delay = min(delay, 50)
+            if self.choices:                         # 有遊戲選項：要抓得到「點旁邊取消」
                 delay = min(delay, 50)
         win32.high_res_timer(moving)                 # 只有動作進行中才提高計時精度
         self.loop_id = self.root.after(delay, self.loop)

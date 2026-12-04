@@ -65,6 +65,8 @@ class Pet(LifeMixin, MotionMixin, InputMixin):
         self.talking = False          # 正在跟別隻聊天
         self.rot_off = (0, 0)
         self.game = None              # 正在玩的小遊戲
+        self.guest = False            # 臨時來參加賽跑的（不存進設定，跑完就回去）
+        self.race_frame = None        # 賽跑中：由比賽決定播哪一幀（腳步跟著速度）
         self.balcony = None           # 待在哪個小陽台上
         self.thrown = False           # 是不是被你丟出去的（只有這樣才會貼邊）
         self.next_busy_line = 0.0
@@ -103,7 +105,7 @@ class Pet(LifeMixin, MotionMixin, InputMixin):
         w.bind("<ButtonRelease-1>", self.on_release)
         w.bind("<Double-Button-1>", self.on_double)
         w.bind("<ButtonPress-2>", lambda e: (world.set_focus(self), self.poke()))
-        w.bind("<ButtonPress-3>", lambda e: (world.set_focus(self), world.menu.popup(self, e.x_root, e.y_root)))
+        w.bind("<ButtonPress-3>", lambda e: world.right_click(self, e.x_root, e.y_root))
         w.bind("<MouseWheel>", self.on_wheel)
 
         self.drag_act = self.roles.pick("drag", "surprised") or pack.idle_id
@@ -185,6 +187,8 @@ class Pet(LifeMixin, MotionMixin, InputMixin):
     def frame_index(self, now):
         c = self.clip
         n = len(c.frames)
+        if self.race_frame is not None and self.state == "race":
+            return min(self.race_frame, n - 1)
         i = int((now - self.t0) * c.fps)
         s = min(self.start, n - 1)
         if self.loop:
@@ -207,6 +211,8 @@ class Pet(LifeMixin, MotionMixin, InputMixin):
             self.drag_ang *= 0.85 ** dt
         elif self.state == "edge":
             self.update_edge(dt)
+        elif self.state == "race":
+            pass                                       # 賽跑中：位置由比賽控制
         else:
             b = self.balcony
             if b is not None:
@@ -302,6 +308,20 @@ class Pet(LifeMixin, MotionMixin, InputMixin):
             self.lw.move(x + off[0], y + off[1])
             self.top = y + c.oy + c.tops[idx]
             self.place_bubble(x)
+
+    def hit(self, x, y):
+        """螢幕上 (x, y) 這一點有沒有點到她（看目前這一幀的那個像素是不是透明）。"""
+        c = self.clip
+        if c is None or self.hidden:
+            return False
+        ox = -(c.ox + c.w) if self.flip else c.ox
+        lx, ly = int(x - (self.x + ox)), int(y - (self.y + c.oy))
+        if not (0 <= lx < c.w and 0 <= ly < c.h):
+            return False
+        if self.flip:
+            lx = c.w - 1 - lx
+        idx = self.frame_index(time.perf_counter())
+        return c.frames[idx][(ly * c.w + lx) * 4 + 3] > 24
 
     def place_bubble(self, x, show=False):
         if not self.bubble_img:

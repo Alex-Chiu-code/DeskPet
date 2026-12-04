@@ -2,6 +2,7 @@
 import tkinter as tk
 
 import ctypes
+import time
 
 from ..config import SIZES
 from ..items import CLASSES, FOOD_TABLE
@@ -40,9 +41,13 @@ class PetMenu:
     def __init__(self, world):
         self.world = world
         self._keep = []
+        self.closed_at = 0.0
 
     def popup(self, pet, x, y):
         w, s = self.world, self.world.settings
+        if pet.game is not None and pet.game.locked:      # 賽跑中：跑完才能互動
+            pet.busy()
+            return
         pet.touch()
         self._keep = []
         m = tk.Menu(w.root, tearoff=0)
@@ -52,6 +57,10 @@ class PetMenu:
                       command=lambda: w.open_panel("掛機"))
         m.add_command(label="開啟控制面板", command=w.open_panel)
         m.add_separator()
+        if pet.game is not None:                          # 玩遊戲中：只能結束遊戲（不能餵、不能搬走）
+            g = pet.game
+            m.add_command(label=f"🏳 結束{g.NAME}", command=lambda: g.end())
+            return self.show(m, x, y)
         m.add_command(label="摸摸頭", command=lambda: pet.click(pet.x, pet.y - pet.h * .85))
 
         m.add_cascade(label="餵她吃（60 token）", menu=self.food_menu(m, lambda n: self.feed(pet, n), pet.foods))
@@ -61,6 +70,9 @@ class PetMenu:
         play.add_command(label="✊ 猜拳", command=lambda: w.games.play(w, pet, "rps"))
         play.add_command(label="🍬 猜糖果在哪隻手", command=lambda: w.games.play(w, pet, "candy"))
         play.add_command(label="🎲 比大小", command=lambda: w.games.play(w, pet, "dice"))
+        play.add_command(label="🐆 骰寶", command=lambda: w.games.play(w, pet, "sicbo"))
+        play.add_command(label="🃏 高低牌", command=lambda: w.games.play(w, pet, "hilo"))
+        play.add_command(label="🏃 寵物賽跑", command=lambda: w.games.play(w, pet, "race"))
         play.add_separator()
         play.add_command(label="今日運勢", command=lambda: w.games.fortune(w, pet))
         play.add_command(label="今天吃什麼", command=lambda: w.games.what_to_eat(w, pet))
@@ -149,7 +161,13 @@ class PetMenu:
         m.add_checkbutton(label="安靜模式", variable=qv, command=lambda: w.set_setting("quiet", qv.get()))
         m.add_command(label="全部藏起來（Ctrl+Alt+P）", command=w.toggle_hidden)
         m.add_command(label="結束", command=w.quit)
-        popup_menu(m, x, y)
+        self.show(m, x, y)
+
+    def show(self, m, x, y):
+        try:
+            popup_menu(m, x, y)
+        finally:
+            self.closed_at = time.perf_counter()
 
     def food_menu(self, parent, fn, names):
         """依分類列出 names 裡的食物；某一類沒有就不列。"""

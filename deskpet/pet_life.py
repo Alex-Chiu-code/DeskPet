@@ -158,7 +158,8 @@ class LifeMixin:
 
     def touches(self, item):
         """食物碰到她的身體了沒。"""
-        if self.state not in ("idle", "walk", "act") or self.talking or self.hidden or item.name not in self.foods:
+        if (self.state not in ("idle", "walk", "act") or self.talking or self.hidden or self.game is not None
+                or item.name not in self.foods):
             return False
         return abs(item.x - self.x) < self.h * .24 and self.top - 10 <= item.y <= self.y + 10
 

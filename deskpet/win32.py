@@ -142,6 +142,11 @@ def key_down(vk):
     return bool(user32.GetAsyncKeyState(vk) & 0x8000)
 
 
+def key_hit(vk):
+    """從上次問到現在，這個鍵（滑鼠鍵）有沒有被按過（含現在正按著）。"""
+    return bool(user32.GetAsyncKeyState(vk) & 0x8001)
+
+
 def idle_seconds():
     li = LASTINPUTINFO()
     li.cbSize = ctypes.sizeof(LASTINPUTINFO)

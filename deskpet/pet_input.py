@@ -30,6 +30,8 @@ class InputMixin:
 
     def on_press(self, e):
         self.world.set_focus(self)
+        if self.world.chips:                                # 點了角色（她會浮到前面）：遊戲選項再疊回最上層
+            self.world.root.after(1, self.world.restack)
         if self.busy():                                     # 玩遊戲中：拎不起來
             self.press = None
             return

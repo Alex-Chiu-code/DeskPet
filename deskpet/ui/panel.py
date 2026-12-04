@@ -563,6 +563,10 @@ class Panel:
                 ("✊ 猜拳", lambda p: g.play(self.world, p, "rps")),
                 ("🍬 猜糖果", lambda p: g.play(self.world, p, "candy")),
                 ("🎲 比大小", lambda p: g.play(self.world, p, "dice"))]),
+            ("賭場（賠率已含莊家優勢，不另外抽水）", [
+                ("🐆 骰寶", lambda p: g.play(self.world, p, "sicbo")),
+                ("🃏 高低牌", lambda p: g.play(self.world, p, "hilo")),
+                ("🏃 寵物賽跑", lambda p: g.play(self.world, p, "race"))]),
             ("其他", [("今日運勢", lambda p: g.fortune(self.world, p)),
                      ("今天吃什麼", lambda p: g.what_to_eat(self.world, p))]),
         ]
@@ -591,7 +595,7 @@ class Panel:
         from ..economy import MAX_BB
         ok = e.balance >= e.bb()
         self.gm_info.configure(text=f"資產 {fmt(e.balance)} token・基本注 BB {fmt(e.bb())}（{e.gpu} 10 秒的產出）・"
-                                    f"一局上限 {MAX_BB} BB・贏家抽水 5%" + ("" if ok else "　⚠ 資產不到 1 BB，不能玩"),
+                                    f"一局上限 {MAX_BB} BB・猜拳／猜糖果／比大小贏家抽水 5%" + ("" if ok else "　⚠ 資產不到 1 BB，不能玩"),
                                foreground="#5a6f3a" if ok else "#c0392b")
 
     def on_focus(self, p):
