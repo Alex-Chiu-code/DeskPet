@@ -61,6 +61,7 @@ class World:
         self.dialogs = load_dialogs()
         self.ui_queue = queue.SimpleQueue()
         self.loop_id = None
+        self.loop_at = 0.0               # 主迴圈下一次預定什麼時候跑
         self.last = time.perf_counter()
         self.game_hidden = False          # 因為全螢幕程式而藏起來
         self.manual_hidden = False        # Ctrl+Alt+P
@@ -494,6 +495,14 @@ class World:
         if self.loop_id is not None and not self.paused():
             self.root.after_cancel(self.loop_id)
             self.loop_id = self.root.after(1, self.loop)
+            self.loop_at = time.perf_counter()
+
+    def nudge(self):
+        """拖曳中的滑鼠事件：電競滑鼠一秒上千個事件，每個都重畫會比螢幕還快、畫面一直換旋轉角度看起來像撕裂。
+        下一格本來就快到了就不用提早，照 FPS 設定的節奏畫就好。"""
+        frame = 1 / max(30, self.settings.get("motion_fps", 60))
+        if self.loop_at - time.perf_counter() > frame:
+            self.wake_loop()
 
     def paused(self):
         return self.game_hidden or self.manual_hidden
@@ -547,6 +556,7 @@ class World:
                 delay = min(delay, 50)
         win32.high_res_timer(moving)                 # 只有動作進行中才提高計時精度
         self.loop_id = self.root.after(delay, self.loop)
+        self.loop_at = time.perf_counter() + delay / 1000
 
     # ------------------------------------------------------------ 輕量輪詢
     def fast_poll(self):

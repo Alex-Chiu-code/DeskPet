@@ -72,7 +72,7 @@ class InputMixin:
             now = time.perf_counter()
             self.trail.append((now, e.x_root, e.y_root))
             self.trail = [p for p in self.trail if now - p[0] < 0.12]
-            self.world.wake_loop()
+            self.world.nudge()                      # 不是每個滑鼠事件都重畫：照 FPS 設定的節奏畫
 
     def on_release(self, e):
         if not self.press:

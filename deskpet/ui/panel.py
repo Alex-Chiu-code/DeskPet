@@ -674,63 +674,82 @@ class Panel:
 
     # ------------------------------------------------------------ 設定
     def build_settings(self):
+        """兩欄：左邊外觀與聲音、數量上限；右邊效能、素材與記憶體。全部要在預設大小的視窗裡看得到。"""
         f = self.tabs["設定"]
         w, s = self.world, self.world.settings
         self._vars = []
+        f.columnconfigure(0, weight=1, uniform="col")
+        f.columnconfigure(1, weight=1, uniform="col")
+        hint = "#8a7d70"
 
-        def row(r, label, widget):
-            ttk.Label(f, text=label).grid(row=r, column=0, sticky="w", pady=4)
-            widget.grid(row=r, column=1, sticky="w", pady=4)
+        def box(title, col, r):
+            fr = ttk.LabelFrame(f, text=title, padding=(10, 6))
+            fr.grid(row=r, column=col, sticky="nsew", padx=4, pady=3)
+            return fr
 
-        def combo(r, label, key, values, cast=str, on=None):
+        def row(fr, r, label, widget):
+            ttk.Label(fr, text=label).grid(row=r, column=0, sticky="w", pady=2)
+            widget.grid(row=r, column=1, sticky="w", pady=2, padx=(8, 0))
+
+        def combo(fr, r, label, key, values, cast=str, on=None):
             v = tk.StringVar(value=str(s[key]))
-            cb = ttk.Combobox(f, textvariable=v, values=[str(x) for x in values], state="readonly", width=12)
+            cb = ttk.Combobox(fr, textvariable=v, values=[str(x) for x in values], state="readonly", width=8)
             cb.bind("<<ComboboxSelected>>", lambda e: (on or (lambda x: w.set_setting(key, x)))(cast(v.get())))
             self._vars.append(v)
-            row(r, label, cb)
+            row(fr, r, label, cb)
 
-        def check(r, label, key, default=True):
+        def check(fr, r, label, key, default=True):
             v = tk.BooleanVar(value=bool(s.get(key, default)))
-            ttk.Checkbutton(f, text=label, variable=v, command=lambda: w.set_setting(key, v.get())).grid(
-                row=r, column=0, columnspan=2, sticky="w", pady=3)
+            ttk.Checkbutton(fr, text=label, variable=v, command=lambda: w.set_setting(key, v.get())).grid(
+                row=r, column=0, columnspan=2, sticky="w", pady=1)
             self._vars.append(v)
 
-        combo(0, "大小", "size", list(SIZES), on=w.set_size)
-        combo(1, "走路速度", "speed", list(WALK_SPEED))
-        check(2, "動作音效", "sfx")
+        def note(fr, r, text):
+            ttk.Label(fr, text=text, foreground=hint, wraplength=360, justify="left").grid(
+                row=r, column=0, columnspan=2, sticky="w")
+
+        # ---- 左欄
+        a = box("外觀與聲音", 0, 0)
+        combo(a, 0, "大小", "size", list(SIZES), on=w.set_size)
+        combo(a, 1, "走路速度", "speed", list(WALK_SPEED))
+        check(a, 2, "動作音效", "sfx")
         vol = tk.DoubleVar(value=s["volume"])
-        sc = ttk.Scale(f, from_=0, to=1, variable=vol, length=200,
+        sc = ttk.Scale(a, from_=0, to=1, variable=vol, length=150,
                        command=lambda v: w.set_setting("volume", round(float(v), 2)))
         self._vars.append(vol)
-        row(3, "音量", sc)
-        check(4, "安靜模式（不說話、不出聲）", "quiet", False)
-        check(5, "角色之間聊天", "chat")
-        check(6, "整點報時、提醒吃飯", "hourly")
-        check(7, "會跳到視窗上面走來走去", "climb")
-        ttk.Separator(f).grid(row=8, column=0, columnspan=2, sticky="ew", pady=6)
-        check(9, "全螢幕（遊戲、影片）時躲起來，並停止所有動畫與音效", "hide_fullscreen")
-        check(10, "　只躲遊戲那個螢幕上的（另一個螢幕照常）", "hide_only_that_monitor", False)
-        combo(11, "動畫記憶體上限（MB）", "cache_mb", [128, 256, 512, 1024], cast=int)
-        combo(19, "拖曳、丟擲、掉落的流暢度（FPS）", "motion_fps", [30, 60, 90], cast=int)
-        combo(21, "小陽台數量上限", "max_balconies", [1, 2, 3, 5, 8, 10], cast=int)
-        combo(22, "畫面上的食物數量上限", "max_items", [5, 10, 20, 30, 50], cast=int)
-        ttk.Label(f, text="調低上限不會刪掉已經有的，只是不能再新增（食物放一陣子會自己消失）。", foreground="#8a7d70").grid(
-            row=23, column=0, columnspan=2, sticky="w")
-        ttk.Label(f, text="只在拖曳、丟擲、掉落那一兩秒用到；平常待機不受影響。", foreground="#8a7d70").grid(
-            row=20, column=0, columnspan=2, sticky="w")
-        combo(12, "磁碟快取上限（MB）", "disk_cache_mb", [300, 600, 1200, 2400], cast=int)
+        row(a, 3, "音量", sc)
+        check(a, 4, "安靜模式（不說話、不出聲）", "quiet", False)
+        check(a, 5, "角色之間聊天", "chat")
+        check(a, 6, "整點報時、提醒吃飯", "hourly")
+        check(a, 7, "會跳到視窗上面走來走去", "climb")
+
+        b = box("數量上限", 0, 1)
+        combo(b, 0, "小陽台", "max_balconies", [1, 2, 3, 5, 8, 10], cast=int)
+        combo(b, 1, "畫面上的食物", "max_items", [5, 10, 20, 30, 50], cast=int)
+        note(b, 2, "調低不會刪掉已經有的，只是不能再新增（食物放一陣子會自己消失）。")
+
+        # ---- 右欄
+        c = box("流暢度與效能", 1, 0)
+        combo(c, 0, "拖曳、丟擲、掉落的 FPS", "motion_fps", [30, 60, 90], cast=int)
+        note(c, 1, "只在拖曳、丟擲、掉落那一兩秒用到，平常待機不受影響。螢幕 144Hz 以上建議 90。")
+        check(c, 2, "全螢幕（遊戲、影片）時躲起來，並停止所有動畫與音效", "hide_fullscreen")
+        check(c, 3, "　只躲遊戲那個螢幕上的（另一個螢幕照常）", "hide_only_that_monitor", False)
+        combo(c, 4, "動畫記憶體上限（MB）", "cache_mb", [128, 256, 512, 1024], cast=int)
+        combo(c, 5, "磁碟快取上限（MB）", "disk_cache_mb", [300, 600, 1200, 2400], cast=int)
         auto = tk.BooleanVar(value=w.autostart())
         self._vars.append(auto)
-        ttk.Checkbutton(f, text="開機自動啟動", variable=auto, command=lambda: w.set_autostart(auto.get())).grid(
-            row=13, column=0, columnspan=2, sticky="w", pady=3)
-        ttk.Separator(f).grid(row=14, column=0, columnspan=2, sticky="ew", pady=6)
-        self.dir_lbl = ttk.Label(f, text=str(s.pets_dir), foreground="#8a7d70")
-        row(15, "素材資料夾", self.dir_lbl)
-        ttk.Button(f, text="更換…（重新啟動後生效）", command=self.pick_dir).grid(row=16, column=1, sticky="w")
-        self.mem_lbl = ttk.Label(f, foreground="#8a7d70")
-        self.mem_lbl.grid(row=17, column=0, columnspan=2, sticky="w", pady=(10, 0))
-        self.adv_lbl = ttk.Label(f, foreground="#5a6f3a", wraplength=760, justify="left")
-        self.adv_lbl.grid(row=18, column=0, columnspan=2, sticky="w", pady=(4, 0))
+        ttk.Checkbutton(c, text="開機自動啟動", variable=auto, command=lambda: w.set_autostart(auto.get())).grid(
+            row=6, column=0, columnspan=2, sticky="w", pady=1)
+
+        d = box("素材與記憶體", 1, 1)
+        self.dir_lbl = ttk.Label(d, text=str(s.pets_dir), foreground=hint, wraplength=360, justify="left")
+        self.dir_lbl.grid(row=0, column=0, columnspan=2, sticky="w")
+        ttk.Button(d, text="更換素材資料夾…（重新啟動後生效）", command=self.pick_dir).grid(
+            row=1, column=0, columnspan=2, sticky="w", pady=(2, 4))
+        self.mem_lbl = ttk.Label(d, foreground=hint)
+        self.mem_lbl.grid(row=2, column=0, columnspan=2, sticky="w")
+        self.adv_lbl = ttk.Label(f, foreground="#5a6f3a", wraplength=800, justify="left")
+        self.adv_lbl.grid(row=2, column=0, columnspan=2, sticky="w", padx=6, pady=(4, 0))
         self.update_mem()
 
     def update_mem(self):
