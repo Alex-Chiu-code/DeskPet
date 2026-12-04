@@ -11,12 +11,16 @@ from ..items import CLASSES, FOOD_TABLE
 _anchor = None
 
 
+is_open = False
+on_raise = None                                           # World 設成 restack：選單彈出前把疊放順序排回來
+
+
 def popup_menu(menu, x, y):
     """彈出右鍵選單，點選單以外的地方會自動關掉。
 
     Windows 的彈出選單只有在「前景程式」底下才會在點別處時關閉；桌寵的視窗不搶焦點，所以要先把前景
     交給一個看不見的錨點視窗（剛被你點過，Windows 允許），選單關掉後，如果前景還停在錨點上，就還給原本的程式。"""
-    global _anchor
+    global _anchor, is_open
     user32 = ctypes.windll.user32
     root = menu.winfo_toplevel()
     if _anchor is None or not _anchor.winfo_exists():
@@ -28,13 +32,20 @@ def popup_menu(menu, x, y):
     hwnd = user32.GetParent(_anchor.winfo_id()) or _anchor.winfo_id()
     prev = user32.GetForegroundWindow()
     user32.SetForegroundWindow(hwnd)
+    if on_raise:                                          # 換前景時 Windows 會重排我們的視窗（陽台可能跑到角色上面）
+        on_raise()
+    is_open = True                                        # 選單開著：不要重新置頂（不然角色會蓋住選單）
     try:
         menu.tk_popup(int(x), int(y))
     finally:
+        is_open = False
         menu.grab_release()
     user32.PostMessageW(hwnd, 0, 0, 0)                    # WM_NULL：讓選單正確收尾
     if prev and prev != hwnd and user32.IsWindow(prev) and user32.GetForegroundWindow() == hwnd:
         user32.SetForegroundWindow(prev)                  # 把前景還給你原本在用的程式
+    if on_raise:                                          # 還前景時 Windows 又會重排一次：最後再排回來
+        on_raise()
+        root.after(50, on_raise)
 
 
 class PetMenu:

@@ -12,6 +12,7 @@ from ctypes import wintypes
 from PIL import Image
 
 from .. import win32
+from ..i18n import tr
 
 user32, shell32, gdi32, kernel32 = ctypes.windll.user32, ctypes.windll.shell32, ctypes.windll.gdi32, ctypes.windll.kernel32
 LRESULT = ctypes.c_ssize_t
@@ -99,7 +100,7 @@ class Tray:
         nid.cbSize = ctypes.sizeof(NOTIFYICONDATAW)
         nid.hWnd, nid.uID, nid.uFlags = self.hwnd, 1, flags
         nid.uCallbackMessage, nid.hIcon = WM_TRAY, self.hicon
-        nid.szTip = self.tip
+        nid.szTip = tr(self.tip)[:127]
         return nid
 
     def _add(self):
@@ -161,8 +162,8 @@ class Tray:
 
     def notify(self, text, title="DeskPet"):
         nid = self._nid(NIF_INFO)
-        nid.szInfo = text[:255]
-        nid.szInfoTitle = title[:63]
+        nid.szInfo = tr(text)[:255]
+        nid.szInfoTitle = tr(title)[:63]
         nid.dwInfoFlags = 1                           # NIIF_INFO
         shell32.Shell_NotifyIconW(NIM_MODIFY, ctypes.byref(nid))
 

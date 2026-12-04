@@ -62,7 +62,7 @@ CrossPet 立繪的角色設定來源（依 CrossPet 與 AIchanDesk 的標示）�
 
 如果你在文章、報告、影片或其他專案中提到或使用 DeskPet，建議這樣標示：
 
-> DeskPet 桌寵（版本 0.5.5），https://github.com/Alex-Chiu-code/DeskPet。
+> DeskPet 桌寵（版本 0.5.6），https://github.com/Alex-Chiu-code/DeskPet。
 > 角色素材：hunmer/aboutme-pets、lokicorvus/crosspet（CC BY-NC-SA 4.0）。
 
 GitHub 頁面右側的「Cite this repository」會依 [CITATION.cff](CITATION.cff) 自動產生 APA／BibTeX 格式。

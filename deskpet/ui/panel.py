@@ -10,6 +10,7 @@ from tkinter import filedialog, ttk
 from PIL import Image, ImageTk
 
 from .. import advice
+from ..i18n import tr, ui_font
 from ..config import SIZES, WALK_SPEED
 from ..items import FOODS
 from ..lines import CharData
@@ -34,9 +35,9 @@ class Panel:
         self.win.configure(bg=BG)
         self.win.protocol("WM_DELETE_WINDOW", self.close)
         base = tkfont.nametofont("TkDefaultFont")
-        base.configure(family="Microsoft JhengHei UI", size=10)
-        tkfont.nametofont("TkTextFont").configure(family="Microsoft JhengHei UI", size=10)
-        self.big = tkfont.Font(family="Microsoft JhengHei UI", size=12, weight="bold")
+        base.configure(family=ui_font(), size=10)
+        tkfont.nametofont("TkTextFont").configure(family=ui_font(), size=10)
+        self.big = tkfont.Font(family=ui_font(), size=12, weight="bold")
         st = ttk.Style(self.win)
         try:
             st.theme_use("clam")
@@ -88,7 +89,8 @@ class Panel:
 
     def current_tab(self):
         try:
-            return self.nb.tab(self.nb.select(), "text")
+            sel = str(self.nb.select())                   # 用元件找分頁名（顯示的文字可能已經轉成簡體）
+            return next((k for k, f in self.tabs.items() if str(f) == sel), None)
         except tk.TclError:
             return None
 
@@ -151,7 +153,7 @@ class Panel:
         return self.imgs[key]
 
     def name(self, pid):
-        return CharData(self.world.packs[pid]).name
+        return tr(CharData(self.world.packs[pid]).name)     # 下拉選單的值也用這個，比對時兩邊一致
 
     # ------------------------------------------------------------ 大家
     def build_everyone(self):
@@ -168,8 +170,9 @@ class Panel:
         self.food_var = tk.StringVar()
         self.food_cb = ttk.Combobox(bar, textvariable=self.food_var, width=10, state="readonly")
         self.food_cb.pack(side="left")
-        ttk.Button(bar, text="丟！", command=lambda: self.food_var.get() and self.world.drop_food(
-            self.food_var.get().split(" ", 1)[1])).pack(
+        self.food_map = {}                             # 下拉選單顯示的字（可能是簡體）→ 食物名稱
+        ttk.Button(bar, text="丟！", command=lambda: self.food_var.get() in self.food_map and self.world.drop_food(
+            self.food_map[self.food_var.get()])).pack(
             side="left", padx=4)
         ttk.Button(bar, text="全部藏起來", command=self.world.toggle_hidden).pack(side="right")
         self.ev_adv = ttk.Label(f, foreground="#8a7d70")
@@ -210,7 +213,8 @@ class Panel:
                               ("（超過了：動作會比較常重新載入，可在「設定」調高記憶體上限）" if over else ""),
                               foreground="#c0702b" if over else "#8a7d70")
         emo = dict(FOODS)
-        opts = [f"{emo[n]} {n}" for n in w.foods_present()]
+        self.food_map = {f"{emo[n]} {tr(n)}": n for n in w.foods_present()}
+        opts = list(self.food_map)
         self.food_cb.configure(values=opts)
         if self.food_var.get() not in opts:
             self.food_var.set(opts[0] if opts else "")
@@ -227,9 +231,9 @@ class Panel:
         f = self.tabs["掛機"]
         top = ttk.Frame(f)
         top.pack(fill="x")
-        self.id_bal = ttk.Label(top, font=("Microsoft JhengHei UI", 20, "bold"))
+        self.id_bal = ttk.Label(top, font=(ui_font(), 20, "bold"))
         self.id_bal.pack(side="left")
-        self.id_rate = ttk.Label(top, foreground="#5a6f3a", font=("Microsoft JhengHei UI", 11))
+        self.id_rate = ttk.Label(top, foreground="#5a6f3a", font=(ui_font(), 11))
         self.id_rate.pack(side="left", padx=12, pady=(8, 0))
         mid = ttk.Frame(f)
         mid.pack(fill="x", pady=8)
@@ -357,7 +361,7 @@ class Panel:
         right = ttk.Frame(f, width=320)
         right.pack(side="left", fill="y", padx=(10, 0))
         self.pv_label = tk.Label(right, bg="#f3ece3", width=300, height=280, text="選一個動作來預覽",
-                                 font=("Microsoft JhengHei UI", 10), fg="#8a7d70")
+                                 font=(ui_font(), 10), fg="#8a7d70")
         self.pv_label.pack(pady=(0, 6))
         self.pv_info = ttk.Label(right, text="", wraplength=300, justify="left")
         self.pv_info.pack(anchor="w")
@@ -446,8 +450,8 @@ class Panel:
         ttk.Label(form, text="重複").grid(row=0, column=3, sticky="w", padx=(6, 0))
         self.td_text = tk.StringVar()
         self.td_when = tk.StringVar()
-        self.td_who = tk.StringVar(value="隨便一隻")
-        self.td_rep = tk.StringVar(value=REPEATS[0][1])
+        self.td_who = tk.StringVar(value=tr("隨便一隻"))
+        self.td_rep = tk.StringVar(value=tr(REPEATS[0][1]))
         e = ttk.Entry(form, textvariable=self.td_text, width=28)
         e.grid(row=1, column=0, sticky="ew")
         e.bind("<Return>", lambda ev: self.add_todo())
@@ -456,7 +460,7 @@ class Panel:
         e2.bind("<Return>", lambda ev: self.add_todo())
         self.td_who_cb = ttk.Combobox(form, textvariable=self.td_who, state="readonly", width=14)
         self.td_who_cb.grid(row=1, column=2, padx=(6, 0))
-        ttk.Combobox(form, textvariable=self.td_rep, values=[r[1] for r in REPEATS], state="readonly",
+        ttk.Combobox(form, textvariable=self.td_rep, values=[tr(r[1]) for r in REPEATS], state="readonly",
                      width=12).grid(row=1, column=3, padx=(6, 0))
         ttk.Button(form, text="新增", command=self.add_todo).grid(row=1, column=4, padx=(6, 0))
         form.columnconfigure(0, weight=1)
@@ -484,7 +488,7 @@ class Panel:
         ttk.Button(bar, text="清掉已完成的", command=self.clear_done).pack(side="left")
 
     def who_options(self):
-        return ["隨便一隻"] + [f"{self.name(pid)}（{pid}）" for pid in self.world.packs]
+        return [tr("隨便一隻")] + [f"{self.name(pid)}（{pid}）" for pid in self.world.packs]
 
     def fill_todo(self):
         self.td_who_cb.configure(values=self.who_options())
@@ -511,7 +515,7 @@ class Panel:
     def add_todo(self):
         who = self.td_who.get()
         pid = who[who.rfind("（") + 1:-1] if "（" in who else None
-        rep = next((k for k, v in REPEATS if v == self.td_rep.get()), "none")
+        rep = next((k for k, v in REPEATS if tr(v) == self.td_rep.get()), "none")
         ok, msg = self.world.todos.add(self.td_text.get(), self.td_when.get(), who=pid, repeat=rep)
         self.td_msg.configure(text=msg, foreground="#3a7d44" if ok else "#c0392b")
         if ok:
@@ -577,13 +581,13 @@ class Panel:
                 ttk.Button(fr, text=lab, command=lambda fn=fn: self.play(fn)).pack(side="left", padx=3)
         fr = ttk.LabelFrame(f, text="「今天吃什麼」的清單（一行一個）", padding=8)
         fr.pack(fill="both", expand=True, pady=4)
-        self.foods_txt = tk.Text(fr, height=6, font=("Microsoft JhengHei UI", 10))
+        self.foods_txt = tk.Text(fr, height=6, font=(ui_font(), 10))
         self.foods_txt.pack(fill="both", expand=True)
         ttk.Button(fr, text="儲存清單", command=self.save_foods).pack(anchor="e", pady=(4, 0))
         self.foods_txt.insert("1.0", "\n".join(self.world.settings.get("foods") or g.DEFAULT_FOODS))
 
     def label_of(self, p):
-        return f"{p.data.name}（{p.pack.id}）"
+        return f"{tr(p.data.name)}（{p.pack.id}）"
 
     def fill_games(self):
         opts = [self.label_of(p) for p in self.world.pets]
@@ -722,6 +726,14 @@ class Panel:
         check(a, 5, "角色之間聊天", "chat")
         check(a, 6, "整點報時、提醒吃飯", "hourly")
         check(a, 7, "會跳到視窗上面走來走去", "climb")
+        from ..i18n import LANGS
+        names = list(LANGS.values())
+        lv = tk.StringVar(value=LANGS.get(s.get("lang"), names[0]))
+        lcb = ttk.Combobox(a, textvariable=lv, values=names, state="readonly", width=8)   # 語言名稱用各自的寫法，不轉
+        lcb.bind("<<ComboboxSelected>>", lambda e: w.set_setting(
+            "lang", next(k for k, n in LANGS.items() if n == lv.get())))
+        self._vars.append(lv)
+        row(a, 8, "語言", lcb)
 
         b = box("數量上限", 0, 1)
         combo(b, 0, "小陽台", "max_balconies", [1, 2, 3, 5, 8, 10], cast=int)

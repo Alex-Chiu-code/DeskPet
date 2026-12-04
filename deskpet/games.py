@@ -548,15 +548,18 @@ def race_pos(curve, warp, t):
 
 
 class Race(Game):
-    """寵物賽跑：固定 4 隻（場上不夠就臨時請人來湊），押誰第一。賠率＝參賽數 × 0.95（每隻贏的機率一樣）。
+    """寵物賽跑：固定 4 隻（先找場上的角色，陽台上的也算；不夠才臨時請人來湊），押誰第一。
+    賠率＝參賽數 × 0.95（每隻贏的機率一樣）。
     下注後全體傳送到螢幕左邊、縮成「小」（原本就是特小的維持特小），往右跑。
-    從傳送到跑完都不能互動（只能按「跳過」）；跑完選手放回地面、恢復原本大小。"""
+    從傳送到跑完都不能互動（只能按「跳過」）。跑完大家先待在終點；「再跑一場」用同一批選手，
+    不玩了才把每隻放回賽跑前的位置、陽台和大小，臨時來的回去。"""
     NAME = "寵物賽跑"
 
     def __init__(self, world, pet):
         super().__init__(world, pet)
         self.runners, self.guests = [], []
-        self.wids, self.sizes = {}, {}
+        self.wids = {}
+        self.layout = {}                              # 賽跑前的布置：結束時照原樣放回去
         self.chips = []
         self.running = False
         self.racing = False                           # 傳送到跑完：完全鎖住
@@ -571,17 +574,17 @@ class Race(Game):
     def gather(self):
         w, host = self.world, self.pet
         mon = w.monitor_index(host.x, host.y)
-        others = [p for p in w.pets if p is not host and p.game is None and not p.hidden and not p.talking
-                  and p.state not in ("drag", "air", "edge") and p.balcony is None]
+        others = [p for p in w.pets if p is not host and p.game is None and not p.hidden and p.state != "drag"
+                  and not p.guest]           # 上一場臨時來、正要回去的不算
         random.shuffle(others)
         rs = others[:RACE_N - 1]
         need = RACE_N - 1 - len(rs)
         if need > 0:
-            cands = [k for k in w.packs if w.find(k) is None]
+            cands = [k for k in w.packs if w.find(k) is None and k != host.pack.id]
             random.shuffle(cands)
             for pid in cands[:need]:
                 g = w.add_pet(pid, mon, guest=True)
-                if g is not None:
+                if g is not None and g not in rs and g is not host:
                     g.greet_pending = False
                     rs.append(g)
                     self.guests.append(g)
@@ -606,7 +609,8 @@ class Race(Game):
         ys = [work[3] - gap * (n - 1 - i) for i in range(n)]
         self.lane = (work[0] + h * .45, work[2] - h * .45, ys)
         for p, y in zip(self.runners, ys):
-            self.sizes.setdefault(p, p.h)
+            if p not in self.layout and not p.guest:
+                self.layout[p] = (p.x, p.y, p.h, p.balcony, p.face)
             if p.h != h:
                 p.set_size(h)
             p.plat = p.edge = p.balcony = None
@@ -626,30 +630,58 @@ class Race(Game):
         return all(c.get((p.pack.id, self.wids[p], p.h)) is not None and c.get(p.idle_key()) is not None
                    for p in self.runners)
 
-    def release(self):
-        """跑完或中止：選手放回地面、恢復原本大小、解除鎖定（她自己還在等你決定要不要再一場）。"""
+    def stop(self):
+        """跑完（或中止）：停止計時、收掉旗子和跳過鈕、解除鎖定；選手先停在原地。"""
         w = self.world
         for p in self.runners:
             p.race_frame = None
-            if p not in w.pets:
-                continue
-            h = self.sizes.get(p)
-            if h and p.h != h:
-                p.set_size(h)
-            if p.state == "race":
-                if p is self.pet and abs(w.floor_at(p.x, p.y) - p.y) < 3:
-                    p.idle()
-                else:
-                    p.state, p.vx, p.vy, p.soft = "air", 0.0, 0.0, True
-            if p is not self.pet and p.game is self:
-                p.game = None
-        self.runners, self.sizes = [], {}
+            if p in w.pets and p.state == "race":
+                p.play(p.pack.idle_id, loop=True, sound=False)
         self.racing = self.running = False
         if self in w.tickers:
             w.tickers.remove(self)
         for ch in self.chips:
             ch.destroy()
         self.chips = []
+        w.wake_loop()
+
+    def restore(self):
+        """不玩了：每隻放回賽跑前的位置、陽台、大小；臨時來的請回去。"""
+        w = self.world
+        self.stop()
+        for p in self.runners:
+            if p not in w.pets:
+                continue
+            if p is not self.pet:
+                p.game = None
+            if p.guest:
+                continue
+            old = self.layout.get(p)
+            if old is None:
+                if p.state == "race":
+                    p.state, p.vx, p.vy, p.soft = "air", 0.0, 0.0, True
+                continue
+            x, y, h, balcony, face = old
+            if p.h != h:
+                p.set_size(h)
+            p.x, p.y, p.face = x, y, face
+            p.vx = p.vy = 0.0
+            p.plat = p.edge = None
+            p.goal = None
+            if balcony is not None and balcony in w.balconies:
+                p.balcony = balcony
+                p.state = "idle"
+                p.idle()
+            else:
+                p.balcony = None
+                p.state, p.soft, p.thrown = "air", True, False      # 原本站在視窗上或地上：輕輕落回去
+        for g in self.guests:
+            if g in w.pets:
+                g.game = None
+                w.remove_pet(g)
+        self.runners, self.guests, self.layout = [], [], {}
+        w.restack()
+        w.save_pets()
         w.wake_loop()
 
     def ok(self):
@@ -660,7 +692,8 @@ class Race(Game):
 
     # ---------- 流程
     def round(self):
-        self.gather()
+        if not self.runners:                          # 再跑一場：同一批選手
+            self.gather()
         if len(self.runners) < 2:
             self.pet.say("人不夠，跑不起來……", secs=3)
             return self.end(quiet=True)
@@ -758,7 +791,7 @@ class Race(Game):
 
     def finish(self):
         win = self.runners[self.win_i]
-        self.release()
+        self.stop()
         if win is not self.pet and win in self.world.pets:
             win.say(random.choice(["我第一！", "贏啦～", "耶！冠軍！"]), secs=3)
         got = "你押中了！" if win is self.pick else f"你押的 {self.pick.data.name} 沒跑贏～"
@@ -787,14 +820,12 @@ class Race(Game):
     def end(self, quiet=False):
         if not self.alive:
             return
-        self.release()
+        self.restore()
         super().end(quiet=True)
         if not quiet and self.rounds and self.pet in self.world.pets:
             money = "" if not self.net else (f"\n這場你贏了 {fmt(self.net)} token" if self.net > 0
                                              else f"\n這場你輸了 {fmt(-self.net)} token")
             self.pet.say(f"賽跑結束！押中 {self.score[0]} 次、沒中 {self.score[1]} 次{money}", secs=6)
-        for g in self.guests:
-            self.world.root.after(2500, lambda g=g: self.world.remove_pet(g))
 
 
 GAMES = {"rps": RPS, "candy": Candy, "dice": Dice, "sicbo": SicBo, "hilo": HiLo, "race": Race}

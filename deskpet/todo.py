@@ -8,7 +8,8 @@ def parse_when(text, now=None):
     """9:30、930、9點半、下午3點、15.30、3pm、30秒後、30分鐘後、1小時後、明天下午2點……
     回傳 datetime（已經過了就算明天）；看不懂回傳 None；空白回傳 False。"""
     now = now or datetime.datetime.now()
-    t = text.strip().lower()
+    from .assets.pack import to_trad
+    t = to_trad(text.strip().lower())                  # 簡體輸入（10分钟后、下午3点）先轉繁體再解析
     if not t:
         return False
     t = t.translate(str.maketrans("０１２３４５６７８９：．", "0123456789:."))

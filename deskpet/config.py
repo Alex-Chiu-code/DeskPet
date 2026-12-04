@@ -26,6 +26,7 @@ DEFAULTS = {
     "pets_dir": "",                 # 空白 = config.default.json 裡的路徑
     "pets": [],                     # [{"pack": "claude", "monitor": 0}]
     "size": "特小",
+    "lang": "zh-TW",                # 介面語言：zh-TW 繁體、zh-CN 簡體
     "speed": "中",
     "sfx": True,                    # 動作音效
     "volume": 0.6,

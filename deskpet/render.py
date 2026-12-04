@@ -4,24 +4,33 @@ import math
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 from .config import FONT_DIR
+from .i18n import simplified, tr
 
 
 class Text:
-    """依字挑字型：粉圓體 → 微軟正黑 → 符號 → 彩色 emoji。"""
+    """依字挑字型：粉圓體 → 微軟正黑 → 符號 → 彩色 emoji。
+    簡體介面：粉圓體缺很多簡體字（混兩種字型很難看），主字型改用微軟雅黑（明體改宋體）。"""
     CHAINS = ((str(FONT_DIR / "jf-openhuninn-2.1.ttf"), "msjh.ttc", "arial.ttf"), ("msjh.ttc", "mingliu.ttc"),
               ("seguisym.ttf",), ("seguiemj.ttf",))
+    CHAINS_SC = (("msyh.ttc", "msjh.ttc", "arial.ttf"), ("msyh.ttc", "simsun.ttc", "msjh.ttc"),
+                 ("seguisym.ttf",), ("seguiemj.ttf",))
 
-    def __init__(self, primary=None):
+    def __init__(self, primary=None, primary_sc=None):
         self.fonts = {}
         self.has = {}
         if primary:                                    # 換主字型（例如千問用明體）
             self.CHAINS = ((primary,) + Text.CHAINS[0],) + Text.CHAINS[1:]
+        if primary_sc:
+            self.CHAINS_SC = ((primary_sc,) + Text.CHAINS_SC[0],) + Text.CHAINS_SC[1:]
+
+    def chains(self):
+        return self.CHAINS_SC if simplified() else self.CHAINS
 
     def font(self, idx, size):
-        key = (idx, size)
+        key = (simplified(), idx, size)
         if key not in self.fonts:
             f = None
-            for name in self.CHAINS[idx]:
+            for name in self.chains()[idx]:
                 try:
                     f = ImageFont.truetype(name, size)
                     break
@@ -37,7 +46,8 @@ class Text:
         return im.tobytes()
 
     def pick(self, ch, size):
-        if ch not in self.has:
+        has = self.has.setdefault(simplified(), {})
+        if ch not in has:
             choice = 0
             if ord(ch) > 0x2000 and not ch.isspace():
                 for idx in (0, 1, 2, 3):
@@ -45,8 +55,8 @@ class Text:
                     if self._sig(f, ch, idx == 3) != self._sig(f, "\U0010FFFD", idx == 3):
                         choice = idx
                         break
-            self.has[ch] = choice
-        idx = self.has[ch]
+            has[ch] = choice
+        idx = has[ch]
         return self.font(idx, size), idx == 3
 
     def width(self, d, s, size):
@@ -67,7 +77,7 @@ class Text:
 TEXT = Text()
 
 
-TEXT_MING = Text("mingliu.ttc")
+TEXT_MING = Text("mingliu.ttc", "simsun.ttc")
 
 # 每隻角色的泡泡風格：底色、框色、字色、形狀、裝飾、字型
 THEMES = {
@@ -234,8 +244,13 @@ def make_bubble(text, theme, kk=1.0, name=None, maxw=240):
 _bubble_cache = {}
 
 
+def clear_bubble_cache():
+    _bubble_cache.clear()
+
+
 def bubble_image(text, theme, kk, name):
     """同一句話、同一個角色風格就重用畫好的泡泡（最多記 48 個）。"""
+    text, name = tr(text), tr(name)
     key = (text, tuple(sorted(theme.items())), round(kk, 2), name)
     img = _bubble_cache.pop(key, None)
     if img is None:

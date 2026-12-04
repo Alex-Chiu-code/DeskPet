@@ -66,9 +66,11 @@ class Balcony:
         self.win.geometry("1x1+-2000+-2000")
         self.lw = win32.LayeredWindow(self.win)
         self.lw.show(self.img, *self.pos())
+        self._cursor = None
         self.press = None
-        self.mode = "move"                             # move / left / right（拖哪一端調寬度）
+        self.mode = "move"                            # move / left / right（拖哪一端調寬度）
         self.win.bind("<Motion>", self.on_hover)
+        self.win.bind("<Enter>", lambda e: self.world.restack())
         self.win.bind("<ButtonPress-1>", self.on_press)
         self.win.bind("<B1-Motion>", self.on_motion)
         self.win.bind("<ButtonRelease-1>", self.on_release)
@@ -142,11 +144,15 @@ class Balcony:
 
     def on_hover(self, e):
         if self.press is None:
-            z = self.edge_zone(e.x_root)
+            cur = "sb_h_double_arrow" if self.edge_zone(e.x_root) != "move" else "fleur"
+            if cur == self._cursor:
+                return
+            self._cursor = cur
             try:
-                self.win.configure(cursor="sb_h_double_arrow" if z != "move" else "fleur")
+                self.win.configure(cursor=cur)
             except tk.TclError:
                 pass
+            self.world.restack()                       # 換游標會讓 Windows 把陽台抬到最上面：排回角色後面
 
     # ---------- 搬動
     def move_to(self, x, y):
@@ -162,6 +168,7 @@ class Balcony:
         self.world.wake_loop()
 
     def on_press(self, e):
+        self.world.restack()
         self.press = (e.x_root - self.x, e.y_root - self.y)
         self.mode = self.edge_zone(e.x_root)
 

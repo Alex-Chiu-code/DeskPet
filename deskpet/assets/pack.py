@@ -29,11 +29,13 @@ class Action:
 
     @property
     def label(self):
-        return to_trad(self.name)
+        from ..i18n import simplified
+        return self.name if simplified() else to_trad(self.name)      # 素材原文就是簡體
 
     @property
     def category_label(self):
-        return to_trad(self.category or "未分類")
+        from ..i18n import simplified
+        return (self.category or "未分類") if simplified() else to_trad(self.category or "未分類")
 
 
 @dataclass

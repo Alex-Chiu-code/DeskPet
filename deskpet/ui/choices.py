@@ -8,6 +8,7 @@ import tkinter as tk
 from PIL import Image, ImageDraw, ImageFilter
 
 from .. import win32
+from ..i18n import tr
 from ..render import TEXT, TEXT_MING
 
 
@@ -39,6 +40,7 @@ def make_chip(emoji, label, theme, kk=1.0, hover=False, big=False, min_w=0, prim
     """一顆選項膠囊：大大的圖示＋文字。hover 時框加粗、底色變亮、浮起來一點。
     min_w：至少多寬（一排選項對齊用，內容靠左）；primary：主要選項，用她的代表色實心填滿。"""
     T = TEXT_MING if theme.get("font") == "ming" else TEXT
+    label = tr(label)
     fill, border, ink = tuple(theme["fill"]), tuple(theme["border"]), tuple(theme["text"])
     if primary:
         fill = border
@@ -116,6 +118,8 @@ class Chip:
         k = dict(big=self.big, min_w=self.min_w, primary=self.primary)
         self.imgs = (make_chip(emoji, label, *a, False, **k),
                      make_chip(emoji, label, *a, True, **k) if self.on_click else None)
+        if self.pos:
+            self.place(*self.pos, force=True)
 
     def set_min_w(self, w):
         if w != self.min_w:
@@ -127,8 +131,6 @@ class Chip:
             return False
         w, h = self.size
         return abs(x - self.pos[0]) <= w / 2 and abs(y - self.pos[1]) <= h / 2
-        if self.pos:
-            self.place(*self.pos, force=True)
 
     @property
     def size(self):

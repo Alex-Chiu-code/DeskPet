@@ -13,7 +13,7 @@ import tkinter as tk
 import winreg
 from pathlib import Path
 
-from . import games, win32
+from . import games, i18n, win32
 from .assets.cache import ClipCache
 from .assets.pack import discover
 from .config import WALK_SPEED, Settings
@@ -37,6 +37,8 @@ class World:
         self.settings = Settings()
         self.settings.setdefault("climb", True)
         self.settings.setdefault("hourly", True)
+        i18n.set_lang(self.settings.get("lang", i18n.DEFAULT))
+        i18n.install_tk()                    # 一定要在建立任何 Tk 元件之前
         self.root = tk.Tk()
         self.root.withdraw()
         self.packs = discover(self.settings.pets_dir)
@@ -57,6 +59,8 @@ class World:
         self.todos = Todos(self)
         self.games = games
         self.menu = PetMenu(self)
+        from .ui import menu as _menu
+        _menu.on_raise = self.restack
         self.panel = None
         self.dialogs = load_dialogs()
         self.ui_queue = queue.SimpleQueue()
@@ -174,6 +178,9 @@ class World:
 
     def restack(self):
         """疊放順序：陽台在最下面，食物、角色、泡泡在上面。"""
+        from .ui import menu as _menu
+        if _menu.is_open:                                    # 右鍵選單開著：選單要在最上面，關掉後再排
+            return
         for b in self.balconies:
             b.lw.topmost()
         for it in self.items:
@@ -341,6 +348,21 @@ class World:
             self.platforms.refresh(force=True)
         if key == "size":
             self.set_size(val)
+        if key == "lang":
+            self.set_lang(val)
+
+    def set_lang(self, code):
+        """換介面語言：泡泡、選項之後畫的都會換；控制面板重開一次讓整頁換掉。"""
+        i18n.set_lang(code)
+        from .render import clear_bubble_cache
+        clear_bubble_cache()
+        for p in self.pets:
+            if p.bubble:
+                p.say(p.bubble, secs=max(1.0, p.bubble_until - time.perf_counter()))
+        if self.panel is not None and self.panel.alive:
+            tab = self.panel.current_tab()
+            self.panel.close()
+            self.root.after(50, lambda: self.open_panel(tab))
 
     def gather(self):
         """把大家叫回主螢幕。"""
